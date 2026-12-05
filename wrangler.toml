@@ -7,5 +7,5 @@ directory = "./public"
 binding = "ASSETS"
 
 [vars]
-GH_REPO = "StockGame-Create/unvul-bank-data"   # 데이터 저장용 private 저장소 (아래 안내 참고)
+GH_REPO = "StockGame-Create/unvul-bank"   # 데이터 저장용 private 저장소 (아래 안내 참고)
 # 비밀값은 wrangler secret put GH_TOKEN / APP_TOKEN 으로 등록
