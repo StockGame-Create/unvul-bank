@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>신청 관리</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="css/style.css"></head>
+<body><header class="top"><h1>선생님 신청 관리</h1><a class="btn" href="/">처음으로</a></header>
+<main class="home"><div id="list"></div></main>
+<script type="module">
+const $ = s => document.querySelector(s), L = { pending: '대기', approved: '승인됨', rejected: '거절됨' };
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+async function load() {
+  const r = await fetch('/api/admin/users');
+  if (!r.ok) { $('#list').innerHTML = '<div class="empty">관리자 계정으로 로그인해야 볼 수 있어요.</div>'; return; }
+  const us = await r.json();
+  $('#list').innerHTML = us.length ? us.map(u => `<article class="card" data-sub="${u.sub}"><span></span>
+    <div><b>${esc(u.name)}</b> <span class="tag">${L[u.status]}</span><div class="meta">${esc(u.email)} · ${new Date(u.appliedAt).toLocaleString('ko-KR')}</div></div>
+    <div class="actions">${u.status !== 'approved' ? '<button class="primary" data-s="approved">승인</button>' : ''}${u.status !== 'rejected' ? '<button class="danger" data-s="rejected">' + (u.status === 'approved' ? '승인 취소' : '거절') + '</button>' : ''}</div></article>`).join('')
+    : '<div class="empty">아직 신청이 없어요.</div>';
+}
+$('#list').onclick = async e => {
+  const b = e.target.closest('[data-s]'); if (!b) return;
+  await fetch('/api/admin/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub: b.closest('.card').dataset.sub, status: b.dataset.s }) });
+  load();
+};
+load();
+</script></body></html>

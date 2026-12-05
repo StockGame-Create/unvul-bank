@@ -29,10 +29,10 @@ export function latexToHnc(src) {
   s = rep(s, /\\(text|mathrm)(?![a-zA-Z])/, (t, i) => { const [a, k] = arg(t, i); return [`"${a}"`, k]; });
   s = s.replace(/\\begin\{cases\}([\s\S]*?)\\end\{cases\}/g, (_, b) => `cases{${b.split('\\\\').map(x => latexToHnc(x.replace(/&/g, ' '))).join(' # ')}}`);
   s = s.replace(/\\([a-zA-Z]+)/g, (_, n) => {
-    if (GREEK.includes(n)) return n;
+    if (GREEK.includes(n)) return ' ' + n + ' ';
     const l = n.toLowerCase();
-    if (GREEK.includes(l)) return n.toUpperCase();
-    return n in MAP ? MAP[n] : n;
+    if (GREEK.includes(l)) return ' ' + n.toUpperCase() + ' ';
+    return ' ' + (n in MAP ? MAP[n] : n) + ' ';
   });
   s = s.replace(/\\\\/g, ' # ').replace(/\\[,;: ]/g, ' ~ ').replace(/\\([{}])/g, '$1');
   return s.replace(/\s+/g, ' ').trim();

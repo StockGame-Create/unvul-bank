@@ -4,6 +4,10 @@ import { initEdit, openEditor } from './edit.js';
 import { buildHwpx } from './hwpx.js';
 import { $ } from './util.js';
 
+const me = await fetch('/api/me').then(r => r.ok ? r.json() : null);
+if (!me || !['teacher', 'admin'].includes(me.role)) location.replace('/');
+$('#who').textContent = me?.name || '';
+$('#btnOut').onclick = async () => { await fetch('/auth/logout', { method: 'POST' }); location.href = '/'; };
 const refresh = async () => setItems(await store.list());
 initView({ onEdit: openEditor, onSelect: n => { $('#selCount').textContent = n; $('#btnExport').disabled = !n; } });
 initEdit({ onSave: async p => { await store.put(p); refresh(); }, onDelete: async id => { await store.del(id); refresh(); } });

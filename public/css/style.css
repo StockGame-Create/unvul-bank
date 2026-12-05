@@ -43,3 +43,10 @@ pre{white-space:pre-wrap;background:var(--bg);padding:10px;border-radius:8px;col
 .foot{display:flex;gap:8px;margin-top:14px}.sp{flex:1}
 @media(max-width:760px){.layout{grid-template-columns:1fr}.filters{position:static}.row,.split{grid-template-columns:1fr}}
 .sync{font-size:13px;color:var(--mute);align-self:center;margin-right:6px}
+.home{max-width:720px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:16px}
+.card-lg{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px}
+.card-lg h2{margin:0 0 10px}.card-lg ul,.rules{padding-left:20px;margin:0 0 10px}.mute{color:var(--mute);font-size:14px}
+.btn{display:inline-block;font:inherit;text-decoration:none;color:var(--ink);border:1px solid var(--line);padding:7px 14px;border-radius:8px;background:var(--panel)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}.links{display:flex;gap:8px}
+.note{background:var(--sel);border-radius:8px;padding:8px 12px}.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px}.chk input{width:auto}
+[hidden]{display:none!important}

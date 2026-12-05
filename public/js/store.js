@@ -1,7 +1,6 @@
 // 로컬(IndexedDB) = 작업용 캐시, Worker(/api/db) = GitHub Release에 저장되는 원본
 const db = new Dexie('mathbank2');
 db.version(1).stores({ problems: 'id,unit,difficulty,year,updatedAt' });
-const LS = k => localStorage.getItem(k);
 
 export const list = async () => (await db.problems.toArray()).filter(p => !p.deleted);
 export async function put(p) {
@@ -10,17 +9,12 @@ export async function put(p) {
 }
 export const del = id => db.problems.put({ id, deleted: true, updatedAt: Date.now() }); // 동기화를 위해 삭제 표시만 남김
 
-const api = (path, opt = {}) => fetch((LS('mb_api') || '') + path, {
-  ...opt, headers: { Authorization: 'Bearer ' + LS('mb_token'), 'Content-Type': 'application/json' } });
+const api = (path, opt = {}) => fetch(path, { ...opt, headers: { 'Content-Type': 'application/json' } }); // 로그인 쿠키 사용
 
 export async function sync() {
-  if (!LS('mb_token')) {
-    const t = prompt('동기화 비밀번호(APP_TOKEN)를 입력하세요'); if (!t) throw new Error('동기화를 취소했어요');
-    localStorage.setItem('mb_token', t);
-  }
   for (let n = 0; n < 2; n++) {
     const r = await api('/api/db');
-    if (r.status === 401) { localStorage.removeItem('mb_token'); throw new Error('비밀번호가 맞지 않아요'); }
+    if (r.status === 401 || r.status === 403) throw new Error('선생님 로그인이 필요해요');
     if (!r.ok) throw new Error('불러오기 실패 (' + r.status + ')');
     const remote = await r.json(), rmap = new Map(remote.problems.map(p => [p.id, p])), map = new Map(rmap);
     for (const l of await db.problems.toArray()) { const o = map.get(l.id); if (!o || l.updatedAt > o.updatedAt) map.set(l.id, l); }
