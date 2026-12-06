@@ -60,7 +60,8 @@ const SUPER = env => (env.SUPER_EMAIL || '1111116gae@gmail.com').toLowerCase(); 
 const roleOf = (env, email, u) => { const e = email.toLowerCase(); return e === SUPER(env) || e === (env.ADMIN_EMAIL || '').toLowerCase() || ADM.has(e) ? 'admin' : u?.status === 'approved' ? 'teacher' : 'student'; };
 
 // ── 자료실: 승인된 선생님(관리자 포함)의 "필수 항목이 모두 채워진" 문항만 모음. 정답·풀이는 목록에 싣지 않음.
-const done = p => p && !p.deleted && typeof p.subject === 'string' && p.subject && typeof p.unit === 'string' && p.unit && p.difficulty &&
+const NOUNIT = new Set(['미적분Ⅱ', '기하', '기타']); // 단원이 없는 과목
+const done = p => p && !p.deleted && typeof p.subject === 'string' && p.subject && typeof p.unit === 'string' && (p.unit || NOUNIT.has(p.subject)) && p.difficulty &&
   Number.isInteger(p.year) && String(p.body || '').trim() && String(p.answer || '').trim();
 async function library(env, users) {
   if (Date.now() - LIB.at < 60000) return LIB;
@@ -115,7 +116,7 @@ export default {
       if (p === '/api/me') {
         if (role === 'admin' && !me) // 관리자의 문항도 자료실에 나오도록 명단에 한 번 기록
           await mutateUsers(env, u => { u[s.sub] = { email: s.email, name: s.name, status: 'approved', appliedAt: Date.now(), admin: true }; });
-        return J({ email: s.email, name: s.name, role, super: s.email.toLowerCase() === SUPER(env), status: me?.status || null, appliedAt: me?.appliedAt || null });
+        return J({ sub: s.sub, email: s.email, name: s.name, role, super: s.email.toLowerCase() === SUPER(env), status: me?.status || null, appliedAt: me?.appliedAt || null });
       }
       if (p === '/api/apply' && req.method === 'POST') {
         if (role !== 'student') return J({ error: 'already' }, 409);
