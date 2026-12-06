@@ -1,5 +1,5 @@
 // 문항 입력/수정 창. 비고(과목)·단원·난이도·출제연도·본문·정답·풀이는 모두 필수.
-import { $, esc, math, fillSel, SUBJECTS, DIFFS, unitsOf, topicsOf, gradeOf, UNIT_LABELS, parseLabel, missing, api, toast } from './util.js';
+import { $, esc, math, fillSel, SUBJECTS, DIFFS, unitsOf, topicsOf, gradeOf, UNIT_LABELS, parseLabel, missing, fixMath, api, toast } from './util.js';
 import { ic, icons } from './icons.js';
 import { latexToHnc } from './latex2hnc.js';
 import { probHTML } from './render.js';
@@ -44,9 +44,9 @@ export function initEdit(handlers) {
   $('#dlg').addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); } });
 }
 const collect = () => ({ ...(cur || {}), subject: val('eSubject'), unit: val('eUnit'), topic: val('eTopic'), difficulty: val('eDiff'),
-  year: +val('eYear') || null, number: +val('eNum') || null, source: val('eSrc'), type: val('eType') || '객관식', points: +val('ePts') || null, box: val('eBox'),
-  choices: val('eType') === '단답형' ? [] : [0, 1, 2, 3, 4].map(i => val('eCh' + i)), image: curImg,
-  body: val('eBody'), answer: val('eAns'), solution: val('eSol') });
+  year: +val('eYear') || null, number: +($('#eNum')?.value || 0) || null, source: val('eSrc'), type: val('eType') || '객관식', points: +val('ePts') || null, box: fixMath(val('eBox')),
+  choices: val('eType') === '단답형' ? [] : [0, 1, 2, 3, 4].map(i => fixMath(val('eCh' + i))), image: curImg,
+  body: fixMath(val('eBody')), answer: fixMath(val('eAns')), solution: fixMath(val('eSol')) });
 function setImg(s) { curImg = s; const i = $('#eImgPv'); i.hidden = !s; if (s) i.src = s; $('#btnImgDel').hidden = !s; }
 async function imgData(f) { // 그림은 긴 변 800px로 줄여 저장해요 (저장 용량 절약)
   const b = await createImageBitmap(f), k = Math.min(1, 800 / Math.max(b.width, b.height));
@@ -71,7 +71,7 @@ function preview() {
   const v = $('#eBody').value;
   $('#preview').innerHTML = v ? probHTML(collect(), { num: true }) : '<span class="lbl">본문을 입력하면 여기에 보여요</span>';
   $('#pvSol').innerHTML = math($('#eSol').value) || '<span class="lbl">풀이를 입력하면 여기에 보여요</span>';
-  $('#hncOut').textContent = ((v + ' ' + val('eBox')).match(/\$[^$]+\$/g) || []).map(m => latexToHnc(m.slice(1, -1))).join('\n') || '(수식 없음)';
+  $('#hncOut').textContent = (fixMath(v + ' ' + val('eBox')).match(/\$[^$]+\$/g) || []).map(m => latexToHnc(m.slice(1, -1))).join('\n') || '(수식 없음)';
 }
 async function fillByAI() {
   const body = val('eBody'), msg = $('#aiMsg'); if (busy) return;
@@ -99,7 +99,7 @@ export function openEditor(p) {
   unitSel(sub, p?.unit);
   topicSel(sub, p?.unit, p?.topic || guessTopic(sub, p?.unit, (p?.body || '') + ' ' + (p?.box || '')));
   $('#eDiff').value = DIFFS.includes(p?.difficulty) ? p.difficulty : '';
-  $('#eYear').value = p?.year || ''; $('#eNum').value = p?.number || ''; $('#eSrc').value = p?.source || '';
+  $('#eYear').value = p?.year || ''; if ($('#eNum')) $('#eNum').value = p?.number || ''; $('#eSrc').value = p?.source || '';
   $('#eBody').value = p?.body || '';
   $('#eType').value = p?.type === '단답형' ? '단답형' : '객관식'; $('#chWrap').hidden = $('#eType').value === '단답형';
   $('#ePts').value = p?.points ? String(p.points) : ''; $('#eBox').value = p?.box || '';
