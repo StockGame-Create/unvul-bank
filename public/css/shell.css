@@ -1,0 +1,68 @@
+/* shell.css — ui.css, library.css 뒤에 불러와 덮어씁니다. 좌측 사이드바 + 단원 카드형 자료실 */
+:root{--sb:248px;--sbbg:#0a0d2e;--line:rgba(255,255,255,.09)}
+body{padding-left:var(--sb)}
+main{max-width:1180px;margin:0 auto;padding:28px 32px 96px}
+
+/* 사이드바: 기존 header.bar를 세로 메뉴로 */
+header.bar{position:fixed!important;inset:0 auto 0 0;width:var(--sb);height:100vh;display:flex!important;flex-direction:column;align-items:stretch;gap:6px;
+  padding:20px 14px!important;background:var(--sbbg)!important;border:0!important;border-right:1px solid var(--line)!important;box-shadow:none!important;z-index:40;overflow-y:auto}
+header.bar .brand{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:800;padding:4px 8px 18px;text-decoration:none}
+header.bar .tabs{display:flex!important;flex-direction:column;gap:4px;margin:0!important;padding:0!important;background:none!important;border:0!important}
+header.bar .tab{display:flex!important;align-items:center;gap:12px;width:100%;padding:12px 14px!important;border-radius:12px!important;border:0!important;
+  background:none!important;color:#aab1e6!important;font-size:15px;font-weight:600;text-align:left;cursor:pointer;transition:background .15s,color .15s}
+header.bar .tab:hover{background:rgba(255,255,255,.06)!important;color:#fff!important}
+header.bar .tab.on{background:rgba(139,107,255,.2)!important;color:#fff!important;box-shadow:inset 3px 0 0 #8b6bff}
+header.bar .tab svg{width:20px;height:20px}
+header.bar .bar-r{margin-top:auto;display:flex!important;flex-direction:column;align-items:stretch!important;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
+header.bar .bar-r #who{font-size:13px;color:#c9cef5;padding:0 6px;word-break:break-all}
+header.bar .bar-r .btn,header.bar .bar-r button{justify-content:center;width:100%}
+header.bar .chip{align-self:flex-start}
+.xbar{left:var(--sb)!important}
+
+/* 자료실 상단 */
+.ub-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.ub-top .lib-h{margin:0 12px 0 0;font-size:26px;letter-spacing:-.03em}
+.ub-top .search{flex:1 1 280px;max-width:420px}
+.ub-crumb{display:flex;align-items:center;gap:12px;margin:0 0 16px}
+.ub-crumb b{font-size:22px;letter-spacing:-.02em}
+.lib .chips{margin-bottom:18px}
+.lib .count{margin:0 0 14px;color:#9aa2dc;font-size:14px}
+
+/* 단원 카드 (클래스카드식 세트) */
+.ub-sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.ub-set{display:flex;flex-direction:column;gap:6px;text-align:left;padding:20px 20px 18px;min-height:176px;border-radius:18px;color:inherit;font:inherit;cursor:pointer;
+  background:linear-gradient(160deg,rgba(139,107,255,.2),rgba(61,232,255,.06));border:1px solid rgba(255,255,255,.14);transition:transform .15s,border-color .15s,box-shadow .15s}
+.ub-set:hover{transform:translateY(-3px);border-color:#8b6bff;box-shadow:0 14px 34px -14px rgba(139,107,255,.7)}
+.ub-set-s{font-size:13px;color:#b7bdf0;font-weight:600}.ub-set-s small{opacity:.7;margin-left:4px}
+.ub-set-u{font-size:20px;line-height:1.3;letter-spacing:-.02em}
+.ub-set-n{margin-top:auto;font-size:32px;font-weight:800;line-height:1}.ub-set-n small{font-size:14px;font-weight:600;margin-left:4px;color:#b7bdf0}
+.ub-dist{display:flex;gap:3px;height:7px;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.08)}
+.ub-dist i{display:block;min-width:6px}
+.ub-dist .d-하{background:#3ddc97}.ub-dist .d-중{background:#ffc233}.ub-dist .d-상{background:#ff7a59}.ub-dist .d-최상{background:#ff4fa3}
+.ub-set-t{font-size:12.5px;color:#9aa2dc}
+
+/* 단원 안 문항 목록: 카드 높이를 제한해 훑어보기 쉽게 */
+.lib-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.lb-grid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:16px;align-items:start}
+.lb-card .pp-sheet{max-height:200px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+.lb-card:hover{border-color:#8b6bff}
+
+/* 문항 보기 창 */
+dialog.view{width:min(900px,96vw);max-height:92vh;padding:0!important;overflow:auto;border-radius:20px;background:#12174a;border:1px solid rgba(255,255,255,.14)}
+dialog.view .dv-h{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:14px 18px;background:#12174a;border-bottom:1px solid var(--line)}
+dialog.view .dv-body{margin:18px;padding:26px 30px;font-size:17px;line-height:2}
+dialog.view .sec{padding:0 18px 18px}
+dialog.view .foot{position:sticky;bottom:0;display:flex;align-items:center;gap:8px;padding:12px 18px;background:#12174a;border-top:1px solid var(--line)}
+dialog.view .ans-box{margin-top:14px;padding:16px 18px;border-radius:14px;background:rgba(61,220,151,.09);border:1px solid rgba(61,220,151,.35)}
+
+@media(max-width:860px){
+  body{padding-left:0;padding-top:58px}
+  header.bar{inset:0 0 auto 0;width:auto;height:auto;flex-direction:row!important;align-items:center;gap:10px;padding:8px 12px!important;border-right:0!important;border-bottom:1px solid var(--line)!important}
+  header.bar .brand{padding:0}header.bar .tabs{flex-direction:row;flex:1;overflow-x:auto}
+  header.bar .tab{width:auto;padding:8px 12px!important;white-space:nowrap}header.bar .bar-r{margin:0;flex-direction:row;border:0;padding:0}
+  header.bar .bar-r #who{display:none}header.bar .bar-r .btn,header.bar .bar-r button{width:auto}
+  main{padding:18px 14px 96px}.xbar{left:0!important}.lb-grid{grid-template-columns:1fr}
+}
+
+/* 문항 번호 */
+.qn{font:700 1.2em "Batang","Noto Serif KR",serif;margin-right:.4em}

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>unvul-bank · 관리 콘솔</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="css/ui.css">
+<link rel="stylesheet" href="css/shell.css">
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.71.0/dist/umd/lucide.min.js"></script>
+<style>
+.fm{display:grid;gap:10px;max-width:680px;margin-bottom:24px}.fm textarea{min-height:110px;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row input{flex:1 1 240px}
+.post{display:block!important;padding:16px 18px}.post h3{margin:8px 0 4px;font-size:17px}.post p{margin:0 0 8px;white-space:pre-wrap;line-height:1.7}
+.post.upd{border-color:rgba(61,232,255,.5);background:rgba(61,232,255,.08)}
+h2.sec{margin:0 0 14px;font-size:22px;letter-spacing:-.02em}
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="/"><span class="logo"><i data-lucide="sigma"></i></span>unvul-bank</a>
+  <nav class="tabs">
+    <button class="tab on" data-tab="T"><i data-lucide="user-check"></i>선생님 관리</button>
+    <button class="tab" data-tab="B"><i data-lucide="megaphone"></i>업데이트 로그 · 메시지</button>
+    <button class="tab" data-tab="A" hidden><i data-lucide="shield-plus"></i>관리자 권한</button>
+  </nav>
+  <div class="bar-r"><span id="who"></span><a class="btn sm" href="/teacher.html"><i data-lucide="layout-dashboard"></i>선생님 화면</a><a class="btn sm" href="/"><i data-lucide="house"></i>처음으로</a></div>
+</header>
+<main>
+  <section id="pT"><h2 class="sec">선생님 관리</h2><div class="chips" id="flt"></div><div class="cards" id="tl"></div></section>
+  <section id="pB" hidden><h2 class="sec">업데이트 로그 · 메시지</h2>
+    <div class="fm">
+      <div class="row"><select id="bKind"><option value="update">업데이트 로그</option><option value="msg">메시지</option></select><input id="bTitle" maxlength="80" placeholder="제목 (선택)"></div>
+      <textarea id="bBody" maxlength="2000" placeholder="내용을 입력하세요"></textarea>
+      <div class="row"><button id="bSend" class="primary"><i data-lucide="send"></i>보내기</button><span class="lbl" id="bMsg" role="status"></span></div>
+    </div>
+    <div class="cards" id="bl"></div></section>
+  <section id="pA" hidden><h2 class="sec">관리자 권한</h2>
+    <p class="lbl">관리자는 선생님 승인·해제와 업데이트 로그·메시지를 사용할 수 있어요. 이메일은 Google 로그인 계정과 같아야 해요.</p>
+    <div class="fm"><div class="row"><input id="aMail" type="email" placeholder="관리자로 지정할 Google 이메일"><button id="aAdd" class="primary"><i data-lucide="user-plus"></i>권한 부여</button></div></div>
+    <div class="cards" id="al"></div></section>
+</main>
+<script>
+const $ = s => document.querySelector(s), ic = n => `<i data-lucide="${n}"></i>`, icons = () => lucide.createIcons({ attrs: { 'stroke-width': 1.8 } });
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const when = t => new Date(t).toLocaleString('ko-KR');
+async function api(p, body) {
+  const r = await fetch(p, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || '오류 ' + r.status); return j;
+}
+let me = null, users = [], f = 'pending', notices = [], admins = [];
+const L = { pending: ['대기', 'clock'], approved: ['승인됨', 'circle-check'], rejected: ['거절·해제', 'circle-x'] };
+const empty = (i, t) => `<div class="empty">${ic(i)}<b>${t}</b></div>`;
+
+function tab(n) { document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === n)); ['T', 'B', 'A'].forEach(k => $('#p' + k).hidden = k !== n); }
+function drawT() {
+  const n = s => users.filter(u => u.status === s).length;
+  $('#flt').innerHTML = [['pending', '대기'], ['approved', '승인됨'], ['rejected', '거절·해제'], ['', '전체']].map(([k, t]) => `<button class="chip-b ${f === k ? 'on' : ''}" data-f="${k}">${t}<b>${k ? n(k) : users.length}</b></button>`).join('');
+  const rows = users.filter(u => !f || u.status === f);
+  $('#tl').innerHTML = rows.length ? rows.map(u => `<article class="card" data-sub="${esc(u.sub)}" style="grid-template-columns:auto 1fr auto">
+    <span class="avatar">${esc((u.name || '?')[0])}</span>
+    <div><b>${esc(u.name)}</b> <span class="tag">${ic(L[u.status][1])}${L[u.status][0]}</span><div class="meta" style="margin:4px 0 0">${esc(u.email)} · 신청 ${when(u.appliedAt)}</div></div>
+    <div class="toolbar" style="margin:0">${u.status !== 'approved' ? `<button class="primary sm" data-s="approved">${ic('check')}승인</button>` : ''}${u.status === 'approved' ? `<button class="danger sm" data-s="rejected">${ic('user-x')}선생님 해제</button>` : u.status === 'pending' ? `<button class="danger sm" data-s="rejected">${ic('x')}거절</button>` : ''}</div></article>`).join('')
+    : empty('user-check', f === 'pending' ? '대기 중인 신청이 없어요' : '해당하는 사용자가 없어요');
+  icons();
+}
+function drawB() {
+  $('#bl').innerHTML = notices.length ? notices.map(x => `<article class="card post ${x.kind === 'update' ? 'upd' : ''}">
+    <div class="meta"><span class="tag">${ic(x.kind === 'update' ? 'rocket' : 'message-square')}${x.kind === 'update' ? '업데이트 로그' : '메시지'}</span><b>${esc(x.name)}</b><span>${when(x.at)}</span></div>
+    ${x.title ? `<h3>${esc(x.title)}</h3>` : ''}<p>${esc(x.body)}</p>
+    ${x.email === me.email || me.super ? `<button class="ghost sm danger" data-del="${esc(x.id)}">${ic('trash-2')}삭제</button>` : ''}</article>`).join('') : empty('megaphone', '아직 글이 없어요');
+  icons();
+}
+function drawA() {
+  $('#al').innerHTML = admins.length ? admins.map(e => `<article class="card" style="grid-template-columns:auto 1fr auto"><span class="avatar">${esc(e[0].toUpperCase())}</span>
+    <div><b>${esc(e)}</b><div class="meta" style="margin:4px 0 0">관리자</div></div><button class="danger sm" data-rm="${esc(e)}">${ic('shield-off')}권한 해제</button></article>`).join('') : empty('shield-plus', '추가로 지정한 관리자가 없어요');
+  icons();
+}
+const loadT = async () => { users = await api('/api/admin/users'); drawT(); };
+const loadB = async () => { notices = (await api('/api/admin/board')).notices; drawB(); };
+const loadA = async () => { admins = (await api('/api/super/admins')).admins; drawA(); };
+const fail = e => alert(e.message);
+
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => tab(t.dataset.tab));
+$('#flt').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { f = b.dataset.f; drawT(); } };
+$('#tl').onclick = async e => {
+  const b = e.target.closest('[data-s]'); if (!b) return;
+  if (b.dataset.s === 'rejected' && !confirm('이 사용자의 선생님 권한을 해제할까요?')) return;
+  b.disabled = true; try { await api('/api/admin/decide', { sub: b.closest('.card').dataset.sub, status: b.dataset.s }); await loadT(); } catch (x) { fail(x); }
+};
+$('#bSend').onclick = async () => {
+  const body = $('#bBody').value.trim(); if (!body) return $('#bMsg').textContent = '내용을 입력하세요';
+  $('#bSend').disabled = true;
+  try { await api('/api/admin/board', { kind: $('#bKind').value, title: $('#bTitle').value, body }); $('#bBody').value = ''; $('#bTitle').value = ''; $('#bMsg').textContent = '보냈어요'; await loadB(); } catch (x) { fail(x); }
+  $('#bSend').disabled = false;
+};
+$('#bl').onclick = async e => { const b = e.target.closest('[data-del]'); if (!b || !confirm('이 글을 삭제할까요?')) return; try { await api('/api/admin/board/delete', { id: b.dataset.del }); await loadB(); } catch (x) { fail(x); } };
+$('#aAdd').onclick = async () => { try { await api('/api/super/grant', { email: $('#aMail').value, admin: true }); $('#aMail').value = ''; await loadA(); } catch (x) { fail(x); } };
+$('#al').onclick = async e => { const b = e.target.closest('[data-rm]'); if (!b || !confirm(b.dataset.rm + ' 의 관리자 권한을 해제할까요?')) return; try { await api('/api/super/grant', { email: b.dataset.rm, admin: false }); await loadA(); } catch (x) { fail(x); } };
+
+(async () => {
+  try { const r = await fetch('/api/me'); if (r.status === 401) return location.replace('/'); me = await r.json(); } catch {}
+  if (!me || me.role !== 'admin') { $('main').innerHTML = empty('shield-check', '관리자 계정으로 로그인해야 볼 수 있어요') + '<p><a class="btn" href="/auth/login">로그인</a></p>'; return icons(); }
+  $('#who').textContent = `${me.name} · ${me.super ? '최고 관리자' : '관리자'}`; if (me.super) document.querySelector('[data-tab=A]').hidden = false;
+  try { await Promise.all([loadT(), loadB(), me.super && loadA()]); } catch (x) { fail(x); }
+  icons();
+})();
+</script>
+</body>
+</html>

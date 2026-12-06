@@ -3,63 +3,162 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>문제은행</title>
+<title>unvul-bank · 선생님</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/ui.css">
+<link rel="stylesheet" href="css/library.css">
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.71.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dexie@3.2.7/dist/dexie.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<link rel="stylesheet" href="css/shell.css">
 </head>
 <body>
-<header class="top">
-  <h1>문제은행</h1>
-  <div class="actions">
-    <span id="who" class="sync"></span><span id="syncMsg" class="sync" role="status"></span>
-    <button id="btnSync">동기화</button>
-    <button id="btnOut" class="ghost">로그아웃</button>
-    <button id="btnNew" class="primary">새 문항</button>
-    <button id="btnExport" disabled>HWPX로 내보내기 <span id="selCount">0</span></button>
+<header class="bar">
+  <a class="brand" href="/"><span class="logo"><i data-lucide="sigma"></i></span>unvul-bank</a>
+  <nav class="tabs" role="tablist" aria-label="화면 선택">
+    <button class="tab on" data-tab="mine" role="tab"><i data-lucide="layers"></i>내 문항</button>
+    <button class="tab" data-tab="lib" role="tab"><i data-lucide="library"></i>자료실</button>
+    <button class="tab" data-tab="stat" role="tab"><i data-lucide="chart-column"></i>통계</button>
+  </nav>
+  <div class="bar-r">
+    <span id="syncChip" class="chip" role="status" hidden></span>
+    <span id="who"></span>
+    <a id="goAdmin" class="btn sm" href="/admin.html" hidden><i data-lucide="shield-check"></i>신청 관리</a>
+    <button id="btnOut" class="ghost icon-btn" aria-label="로그아웃" title="로그아웃"><i data-lucide="log-out"></i></button>
   </div>
 </header>
-<div class="layout">
-  <aside class="filters">
-    <label>검색<input id="fQ" placeholder="본문·출처"></label>
-    <label>단원<select id="fUnit"></select></label>
-    <label>난이도<select id="fDiff"></select></label>
-    <label>출제연도<select id="fYear"></select></label>
-    <button id="btnReset" class="ghost">필터 초기화</button>
-    <div class="count" id="count"></div>
-    <button id="btnSelAll" class="ghost">보이는 문항 모두 선택</button>
-    <button id="btnSelNone" class="ghost">선택 해제</button>
-  </aside>
-  <main id="list"></main>
+
+<main>
+<section id="paneMine">
+  <div class="toolbar">
+    <button id="btnNew" class="primary"><i data-lucide="plus"></i>새 문항<kbd>N</kbd></button>
+    <button id="btnUpload"><i data-lucide="sparkles"></i>문제 업로드 (AI)<kbd>U</kbd></button>
+    <span class="sp"></span>
+    <button id="btnTopic" class="ghost"><i data-lucide="tags"></i>소단원 자동 채우기</button>
+    <button id="btnSample" class="ghost"><i data-lucide="book-open-check"></i>예시문항 넣기</button>
+    <button id="btnBackup" class="ghost"><i data-lucide="download"></i>백업</button>
+    <button id="btnRestore" class="ghost"><i data-lucide="upload"></i>복원</button>
+    <input id="bkFile" type="file" accept=".json,application/json" hidden>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><span class="ico"><i data-lucide="layers"></i></span><div><b id="stAll">0</b><span>전체 문항</span></div></div>
+    <div class="stat"><span class="ico ok"><i data-lucide="circle-check"></i></span><div><b id="stOk">0</b><span>완성 (자료실 공개)</span></div></div>
+    <div class="stat"><span class="ico warn"><i data-lucide="triangle-alert"></i></span><div><b id="stTodo">0</b><span>보완 필요</span></div></div>
+  </div>
+  <p class="hint"><i data-lucide="info"></i>비고(과목)·단원·난이도·출제연도·본문·정답이 모두 채워진 문항만 학생 자료실에 공개돼요.</p>
+  <div class="chips" id="subjChips" aria-label="과목별 보기"></div>
+
+  <div class="layout">
+    <aside class="filters">
+      <h2><i data-lucide="funnel"></i>찾기</h2>
+      <label class="search"><i data-lucide="search"></i><input id="fQ" placeholder="본문·출처·단원 (/)" aria-label="검색"></label>
+      <label>비고 · 과목<select id="fSubject"></select></label>
+      <label>단원<select id="fUnit"></select></label>
+      <label>소단원<select id="fTopic"></select></label>
+      <label>난이도<select id="fDiff"></select></label>
+      <label>출제연도<select id="fYear"></select></label>
+      <label>상태<select id="fStatus"></select></label>
+      <label>정렬<select id="fSort"></select></label>
+      <button id="btnReset" class="ghost"><i data-lucide="rotate-ccw"></i>필터 초기화</button>
+      <div class="count" id="count" role="status"></div>
+      <button id="btnSelAll" class="ghost"><i data-lucide="square-check"></i>보이는 문항 모두 선택</button>
+      <button id="btnSelNone" class="ghost"><i data-lucide="x"></i>선택 해제</button>
+    </aside>
+    <div>
+      <div id="list" class="cards"></div>
+      <div class="more"><button id="more" class="ghost" hidden><i data-lucide="chevron-down"></i>더 보기</button></div>
+    </div>
+  </div>
+</section>
+
+<section id="paneLib" hidden><div id="libRoot"></div></section>
+<section id="paneStat" hidden><div id="statRoot"></div></section>
+</main>
+
+<div class="xbar" id="xbar" hidden>
+  <span><b id="selCount">0</b>개 선택</span>
+  <label class="agree k"><input type="checkbox" id="xKey"> 해설지도 받기</label>
+  <button id="xClear" class="ghost sm"><i data-lucide="x"></i>해제</button>
+  <button id="xDel" class="danger sm"><i data-lucide="trash-2"></i>삭제</button>
+  <button id="xExam"><i data-lucide="file-pen"></i>시험지 만들기</button>
+  <button id="xExport" class="primary"><i data-lucide="file-down"></i>HWPX로 내보내기</button>
 </div>
 
 <dialog id="dlg">
-  <form method="dialog" id="form">
-    <h2 id="dlgTitle">문항</h2>
-    <div class="row">
-      <label>단원<select id="eUnit"></select></label>
-      <label>난이도<select id="eDiff"></select></label>
-      <label>출제연도<input id="eYear" type="number" min="1990" max="2100"></label>
-      <label>출처<input id="eSrc" placeholder="예: 2025학년도 6월 평가원"></label>
+  <form method="dialog" onsubmit="return false">
+    <h2 id="dlgTitle"></h2>
+    <div class="sec-h first"><i data-lucide="graduation-cap"></i>분류 · 필수</div>
+    <div class="row4">
+      <label data-req="subject"><span class="req">비고 · 2028 수능 과목</span><select id="eSubject"></select></label>
+      <label data-req="unit"><span class="req">단원</span><select id="eUnit"></select></label>
+      <label>소단원 <small>선택</small><select id="eTopic"></select></label>
+      <label data-req="difficulty"><span class="req">난이도</span><select id="eDiff"></select></label>
     </div>
+    <div class="row2c">
+      <label data-req="year"><span class="req">출제연도</span><input id="eYear" type="number" min="1990" max="2100" placeholder="예: 2027"></label>
+      <label>출처 <small>선택</small><input id="eSrc" placeholder="예: 2027학년도 6월 모의평가 / 직접 제작"></label>
+    </div>
+
+    <div class="row3t">
+      <label>유형<select id="eType"><option>객관식</option><option>단답형</option></select></label>
+      <label>번호 <small>선택</small><input id="eNum" type="number" min="1" max="999" placeholder="예: 1"></label>
+      <label>배점<select id="ePts"><option value="">없음</option><option>2</option><option>3</option><option>4</option></select></label>
+    </div>
+    <div class="sec-h"><i data-lucide="file-text"></i>본문 · 필수 <small class="lbl">수식은 $…$ 안에 LaTeX로 작성</small></div>
     <div class="tools" id="tools"></div>
     <div class="split">
-      <label>본문 <small>수식은 $…$ 안에 LaTeX로 작성</small>
-        <textarea id="eBody" rows="9"></textarea></label>
+      <label data-req="body"><span class="sr">본문</span><textarea id="eBody" rows="9" placeholder="문항 본문을 입력하세요"></textarea></label>
       <div><span class="lbl">미리보기</span><div id="preview" class="preview"></div></div>
     </div>
-    <label>정답<input id="eAns"></label>
-    <details><summary>한컴 수식 변환 결과</summary><pre id="hncOut"></pre></details>
+
+    <div class="sec-h"><i data-lucide="square-dashed"></i>조건 박스 · 그림 · 선지 <small class="lbl">선택</small></div>
+    <label>조건 박스 <small>(가)(나) 같은 조건·보기. 줄바꿈과 $…$ 수식 가능</small><textarea id="eBox" rows="4"></textarea></label>
+    <div class="imgrow"><button type="button" id="btnImg" class="sm"><i data-lucide="image-plus"></i>그림 넣기</button>
+      <button type="button" id="btnImgDel" class="sm ghost danger" hidden><i data-lucide="trash-2"></i>그림 빼기</button>
+      <input id="eImgFile" type="file" accept="image/*" hidden><img id="eImgPv" class="pimg" alt="" hidden></div>
+    <div id="chWrap" class="chgrid"><span class="lbl">선지 ①~⑤ <small>수식은 $…$</small></span>
+      <input id="eCh0" placeholder="①"><input id="eCh1" placeholder="②"><input id="eCh2" placeholder="③"><input id="eCh3" placeholder="④"><input id="eCh4" placeholder="⑤"></div>
+    <div class="sec-h"><i data-lucide="lightbulb"></i>정답 · 풀이 <small class="lbl">풀이는 선택</small>
+      <span class="sp"></span><button type="button" id="btnAI" class="sm"><i data-lucide="sparkles"></i>AI로 채우기</button></div>
+    <div id="aiMsg" class="lbl" role="status"></div>
+    <label data-req="answer"><span class="req">정답</span><input id="eAns" placeholder="예: ③ / 24 / $\frac{1}{2}$"></label>
+    <div class="split" style="margin-top:10px">
+      <label><span>풀이 <small>선택</small></span><textarea id="eSol" rows="7" placeholder="핵심 풀이 과정을 적어 주세요"></textarea></label>
+      <div><span class="lbl">풀이 미리보기</span><div id="pvSol" class="preview"></div></div>
+    </div>
+    <details><summary>한컴 수식 변환 결과 (본문)</summary><pre id="hncOut"></pre></details>
+    <div id="eErr" class="errbox" role="alert" hidden></div>
     <div class="foot">
-      <button type="button" id="btnDel" class="danger">삭제</button>
+      <button type="button" id="btnDel" class="danger"><i data-lucide="trash-2"></i>삭제</button>
       <span class="sp"></span>
       <button type="button" id="btnCancel" class="ghost">취소</button>
-      <button type="button" id="btnSave" class="primary">저장</button>
+      <button type="button" id="btnSave" class="primary"><i data-lucide="check"></i>저장<kbd>Ctrl+S</kbd></button>
     </div>
   </form>
+</dialog>
+
+<dialog id="upDlg" class="up">
+  <h2><i data-lucide="sparkles"></i>문제 업로드 <small>사진·PDF·한글(HWPX)을 올리면 문항을 읽어 와요</small></h2>
+  <div id="drop" class="drop" tabindex="0" role="button" aria-label="파일 올리기">
+    <i data-lucide="image-up"></i>
+    <b>이미지·PDF·한글(HWPX)을 끌어다 놓거나, 눌러서 고르거나, 붙여넣기(Ctrl+V)</b>
+    <small>JPG·PNG·PDF·HWPX 여러 개 가능 · HWPX는 AI 없이 글·수식·조건 박스·그림을 바로 읽어요 · PDF는 14MB까지</small>
+  </div>
+  <input id="upFile" type="file" accept="image/*,application/pdf,.hwpx" multiple hidden>
+  <div class="row2"><label>출처 <small>비어 있는 문항에 적용</small><input id="upSrc" placeholder="예: 직접 제작 / 2027 기말"></label>
+    <label>출제연도 <small>비어 있는 문항에 적용</small><input id="upYear" type="number" min="1990" max="2100"></label></div>
+  <label class="agree"><input type="checkbox" id="upAgree"> 직접 만들었거나 사용 권한이 있는 문항이에요</label>
+  <p class="lbl note-ai"><i data-lucide="info"></i>무료 Google Gemini로 분석해요. 올린 내용이 Google의 서비스 개선에 쓰일 수 있으니 학생 정보 등 개인정보가 담긴 자료는 올리지 마세요.</p>
+  <div id="upLog" class="lbl uplog" role="status"></div>
+  <div id="upList" hidden></div>
+  <div class="foot">
+    <button type="button" id="upAi" class="sm" disabled><i data-lucide="wand-sparkles"></i>빈 정답·풀이 AI로 채우기</button>
+    <span class="sp"></span><button type="button" id="upClose" class="ghost">닫기</button>
+    <button type="button" id="upSave" class="primary" disabled><i data-lucide="cloud-upload"></i>0문항 저장</button>
+  </div>
 </dialog>
 <script type="module" src="js/app.js"></script>
 </body>

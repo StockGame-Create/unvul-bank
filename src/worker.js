@@ -1,6 +1,7 @@
-// 앱(public/) + Google 로그인 + 선생님 신청/승인 + 선생님별 문항 저장(GitHub Release)
+// 앱(public/) + Google 로그인 + 선생님 신청/승인 + 선생님별 문항 저장(GitHub Release) + 학생·선생님용 자료실
+import { handleAI } from './ai.js';
 const GH = 'https://api.github.com', TAG = 'data', enc = new TextEncoder();
-const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
+const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const gh = (env, url, init = {}) => fetch(url, { ...init, headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json',
   'User-Agent': 'unvul-bank', 'X-GitHub-Api-Version': '2022-11-28', ...init.headers } });
 
@@ -44,8 +45,46 @@ async function save(env, name, c, data) {
   await Promise.all(c.f.map(x => gh(env, x.a.url, { method: 'DELETE' })));
   return rev;
 }
-async function mutateUsers(env, fn) { const c = await load(env, 'users'), d = c.data || { users: {} }; fn(d.users); await save(env, 'users', c, d); }
-const roleOf = (env, email, u) => email.toLowerCase() === (env.ADMIN_EMAIL || '').toLowerCase() ? 'admin' : u?.status === 'approved' ? 'teacher' : 'student';
+// 선생님 명단: 요청마다 GitHub를 부르지 않도록 8초만 기억 (승인·거절 직후에는 바로 새로 읽음)
+let ADM = new Set(), UC = { at: 0, c: null }, LIB = { at: 0, items: [], ans: new Map() };
+async function usersCtx(env, fresh) {
+  if (!fresh && UC.c && Date.now() - UC.at < 8000) return UC.c;
+  const c = await load(env, 'users'); UC = { at: Date.now(), c }; ADM = new Set((c.data?.admins || []).map(e => String(e).toLowerCase())); return c;
+}
+async function mutateData(env, fn) {
+  const c = await usersCtx(env, true), d = c.data || {}; d.users ||= {}; d.admins ||= []; d.notices ||= [];
+  fn(d); await save(env, 'users', c, d); UC.at = 0; LIB.at = 0; ADM = new Set(d.admins.map(e => e.toLowerCase()));
+}
+const mutateUsers = (env, fn) => mutateData(env, d => fn(d.users));
+const SUPER = env => (env.SUPER_EMAIL || '1111116gae@gmail.com').toLowerCase(); // 최고 관리자(adminreal 소유자)
+const roleOf = (env, email, u) => { const e = email.toLowerCase(); return e === SUPER(env) || e === (env.ADMIN_EMAIL || '').toLowerCase() || ADM.has(e) ? 'admin' : u?.status === 'approved' ? 'teacher' : 'student'; };
+
+// ── 자료실: 승인된 선생님(관리자 포함)의 "필수 항목이 모두 채워진" 문항만 모음. 정답·풀이는 목록에 싣지 않음.
+const done = p => p && !p.deleted && typeof p.subject === 'string' && p.subject && typeof p.unit === 'string' && p.unit && p.difficulty &&
+  Number.isInteger(p.year) && String(p.body || '').trim() && String(p.answer || '').trim();
+async function library(env, users) {
+  if (Date.now() - LIB.at < 60000) return LIB;
+  const r = await rel(env), latest = new Map();
+  for (const a of r.assets) {
+    const m = /^db_(.+)-(\d+)\.json$/.exec(a.name); if (!m) continue;
+    const rev = +m[2], c = latest.get(m[1]); if (!c || rev > c.rev) latest.set(m[1], { a, rev });
+  }
+  const items = [], ans = new Map();
+  await Promise.all([...latest].map(async ([sub, { a }]) => {
+    const u = users[sub]; if (!u || roleOf(env, u.email, u) === 'student') return;
+    const x = await gh(env, a.url, { headers: { Accept: 'application/octet-stream' } }); if (!x.ok) return;
+    const list = await x.json().catch(() => null); if (!Array.isArray(list)) return;
+    for (const p of list) {
+      if (!done(p)) continue;
+      items.push({ id: sub + ':' + p.id, subject: p.subject, unit: p.unit, topic: p.topic || '', difficulty: p.difficulty, year: p.year, source: p.source || '', type: p.type === '단답형' ? '단답형' : '객관식', points: Number.isInteger(p.points) ? p.points : null,
+        body: p.body, box: String(p.box || ''), choices: Array.isArray(p.choices) ? p.choices.slice(0, 5).map(c => String(c || '')) : [],
+        image: /^data:image\/(jpeg|png|webp);base64,/.test(p.image || '') ? p.image : '', number: Number.isInteger(p.number) && p.number > 0 ? p.number : null, by: u.name || '선생님', t: p.updatedAt || 0 });
+      ans.set(sub + ':' + p.id, { answer: p.answer, solution: String(p.solution || '') });
+    }
+  }));
+  items.sort((a, b) => b.t - a.t);
+  LIB = { at: Date.now(), items, ans }; return LIB;
+}
 
 export default {
   async fetch(req, env) {
@@ -72,23 +111,63 @@ export default {
 
     const s = await session(req, env); if (!s) return J({ error: 'login' }, 401);
     try {
-      const users = (await load(env, 'users')).data?.users || {}, me = users[s.sub], role = roleOf(env, s.email, me);
-      if (p === '/api/me') return J({ email: s.email, name: s.name, role, status: me?.status || null, appliedAt: me?.appliedAt || null });
-
+      const users = (await usersCtx(env)).data?.users || {}, me = users[s.sub], role = roleOf(env, s.email, me);
+      if (p === '/api/me') {
+        if (role === 'admin' && !me) // 관리자의 문항도 자료실에 나오도록 명단에 한 번 기록
+          await mutateUsers(env, u => { u[s.sub] = { email: s.email, name: s.name, status: 'approved', appliedAt: Date.now(), admin: true }; });
+        return J({ email: s.email, name: s.name, role, super: s.email.toLowerCase() === SUPER(env), status: me?.status || null, appliedAt: me?.appliedAt || null });
+      }
       if (p === '/api/apply' && req.method === 'POST') {
         if (role !== 'student') return J({ error: 'already' }, 409);
         await mutateUsers(env, u => { u[s.sub] = { email: s.email, name: s.name, status: 'pending', appliedAt: Date.now() }; });
         return J({ ok: true });
       }
+      const data = (await usersCtx(env)).data || {}, isSuper = s.email.toLowerCase() === SUPER(env);
+      if (p.startsWith('/api/super/')) { // 최고 관리자만: 관리자 권한 부여·해제
+        if (!isSuper) return J({ error: 'forbidden' }, 403);
+        if (p === '/api/super/admins') return J({ super: SUPER(env), admins: data.admins || [] });
+        if (p === '/api/super/grant' && req.method === 'POST') {
+          const b = await req.json().catch(() => ({})), e = String(b.email || '').trim().toLowerCase();
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || e === SUPER(env)) return J({ error: '이메일이 올바르지 않아요' }, 400);
+          await mutateData(env, d => { const a = new Set(d.admins); b.admin ? a.add(e) : a.delete(e); d.admins = [...a]; });
+          return J({ ok: true });
+        }
+      }
+      if (p.startsWith('/api/admin/board')) { // 관리자끼리 업데이트 로그·메시지
+        if (role !== 'admin') return J({ error: 'forbidden' }, 403);
+        if (req.method === 'GET') return J({ notices: (data.notices || []).slice(-100).reverse() });
+        const b = await req.json().catch(() => ({}));
+        if (p === '/api/admin/board') {
+          const title = String(b.title || '').trim().slice(0, 80), body = String(b.body || '').trim().slice(0, 2000);
+          if (!body) return J({ error: '내용을 입력하세요' }, 400);
+          await mutateData(env, d => { d.notices.push({ id: crypto.randomUUID(), at: Date.now(), kind: b.kind === 'update' ? 'update' : 'msg', title, body, name: s.name, email: s.email }); d.notices = d.notices.slice(-300); });
+          return J({ ok: true });
+        }
+        if (p === '/api/admin/board/delete') {
+          await mutateData(env, d => { d.notices = d.notices.filter(n => n.id !== b.id || !(isSuper || n.email === s.email)); });
+          return J({ ok: true });
+        }
+      }
       if (p.startsWith('/api/admin/')) {
         if (role !== 'admin') return J({ error: 'forbidden' }, 403);
-        if (p === '/api/admin/users') return J(Object.entries(users).map(([sub, v]) => ({ sub, ...v })).sort((a, b) => b.appliedAt - a.appliedAt));
+        if (p === '/api/admin/users') return J(Object.entries(users).filter(([, v]) => !v.admin && roleOf(env, v.email, v) !== 'admin')
+          .map(([sub, v]) => ({ sub, ...v })).sort((a, b) => b.appliedAt - a.appliedAt));
         if (p === '/api/admin/decide' && req.method === 'POST') {
           const { sub, status } = await req.json();
-          if (!users[sub] || !['approved', 'rejected'].includes(status)) return J({ error: 'bad request' }, 400);
+          if (!users[sub] || users[sub].admin || !['approved', 'rejected'].includes(status)) return J({ error: 'bad request' }, 400);
           await mutateUsers(env, u => { u[sub].status = status; u[sub].decidedAt = Date.now(); });
           return J({ ok: true });
         }
+      }
+      // 자료실: 로그인한 누구나 열람. 정답·풀이는 학생이 "확인" 버튼을 눌렀을 때만 따로 내려보냄.
+      if (p === '/api/library' && req.method === 'GET') return J({ items: (await library(env, users)).items });
+      if (p === '/api/library/answer' && req.method === 'GET') {
+        const x = (await library(env, users)).ans.get(url.searchParams.get('id') || '');
+        return x ? J(x) : J({ error: '문항을 찾을 수 없어요' }, 404);
+      }
+      if (p.startsWith('/api/ai/')) {
+        if (role === 'student') return J({ error: 'teacher only' }, 403);
+        return await handleAI(req, env, p);
       }
       if (p === '/api/db') {
         if (role === 'student') return J({ error: 'teacher only' }, 403);
@@ -96,8 +175,10 @@ export default {
         if (req.method === 'GET') return J({ rev: c.rev, problems: c.data || [] });
         if (req.method === 'PUT') {
           const { baseRev, problems } = await req.json();
+          if (!Array.isArray(problems) || problems.length > 20000) return J({ error: 'bad request' }, 400);
           if (c.rev !== baseRev) return J({ error: 'conflict' }, 409);
-          return J({ rev: await save(env, name, c, problems) });
+          const rev = await save(env, name, c, problems); LIB.at = 0;
+          return J({ rev });
         }
       }
       return J({ error: 'not found' }, 404);

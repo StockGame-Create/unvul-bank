@@ -1,17 +1,143 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>문제은행</title>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>unvul-bank · 수학 문제를 모으고 시험지로</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="css/style.css"></head>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.71.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<style>
+:root{--night:#0c1033;--night2:#161b52;--grid:#2a3180;--cyan:#3de8ff;--pink:#ff4fa3;--amber:#ffc233;--violet:#8b6bff;--paper:#f4f6ff;--mute:#a9b0e6;--glass:rgba(255,255,255,.07);--edge:rgba(255,255,255,.16)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;color:var(--paper);background:radial-gradient(1200px 700px at 78% -10%,#2b2f9a 0,transparent 60%),radial-gradient(900px 600px at -10% 40%,#4a1f7a 0,transparent 55%),var(--night);font:16px/1.65 "Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;min-height:100vh;overflow-x:hidden}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+button{font:inherit;cursor:pointer}
+.nav{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:1180px;margin:0 auto;padding:18px 24px;position:relative;z-index:2}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;letter-spacing:-.02em}
+.nav .r{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--mute)}
+.link{background:none;border:1px solid var(--edge);color:var(--paper);padding:6px 14px;border-radius:99px}
+.link:hover{border-color:var(--cyan)}
+
+/* 히어로: 좌표평면 위에 함수 곡선이 한 번 그려진다 */
+.hero{position:relative;isolation:isolate}
+.plane{position:absolute;inset:0 0 auto 0;height:100%;width:100%;z-index:-1;opacity:.9}
+.plane .g{stroke:var(--grid);stroke-width:1;opacity:.55}
+.plane .ax{stroke:#5b66d6;stroke-width:1.6}
+.curve{fill:none;stroke-width:3.2;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:draw 2.6s cubic-bezier(.6,.1,.2,1) forwards;filter:drop-shadow(0 0 7px currentColor)}
+.c1{stroke:var(--cyan);color:var(--cyan)}.c2{stroke:var(--pink);color:var(--pink);animation-delay:.5s}.c3{stroke:var(--amber);color:var(--amber);animation-delay:1s}
+@keyframes draw{to{stroke-dashoffset:0}}
+.hero-in{display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:center;max-width:1180px;margin:0 auto;padding:56px 24px 96px}
+h1{font-size:clamp(36px,5.6vw,68px);line-height:1.12;letter-spacing:-.04em;font-weight:800;margin:0 0 20px;text-wrap:balance}
+.lead{max-width:34em;color:var(--mute);font-size:18px;margin:0 0 30px}
+#cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:14px 26px;border-radius:14px;border:0;font-weight:700;font-size:17px;text-decoration:none;transition:transform .15s,box-shadow .15s}
+.btn.go{background:linear-gradient(120deg,var(--cyan),var(--violet) 60%,var(--pink));color:#0c1033;box-shadow:0 10px 34px -8px rgba(139,107,255,.8)}
+.btn.go:hover{transform:translateY(-2px);box-shadow:0 16px 40px -8px rgba(61,232,255,.7)}
+.btn.sub{background:var(--glass);color:var(--paper);border:1px solid var(--edge)}
+.btn.sub:hover{border-color:var(--amber)}
+.note{font-size:14px;color:var(--mute);width:100%;margin:4px 0 0}
+.note b{color:var(--amber)}
+.demo{background:var(--glass);border:1px solid var(--edge);border-radius:22px;padding:22px;backdrop-filter:blur(14px);box-shadow:0 30px 80px -30px #000}
+.demo h2{font-size:14px;font-weight:600;color:var(--mute);margin:0 0 14px}
+.step{background:rgba(8,10,40,.55);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.step small{display:block;color:var(--mute);margin-bottom:4px;font-size:13px}
+.step code{font:14px ui-monospace,Consolas,monospace;color:var(--cyan);word-break:break-all}
+.step .katex{font-size:1.35em}
+.arrow{text-align:center;color:var(--pink);line-height:1;margin:-2px 0 8px;font-size:18px}
+
+/* 기능: 크기와 색을 달리한 타일 */
+.feat{max-width:1180px;margin:0 auto;padding:0 24px 80px;display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+.t{border-radius:22px;padding:26px;border:1px solid var(--edge);background:var(--glass);position:relative;overflow:hidden}
+.t h3{margin:0 0 8px;font-size:21px;letter-spacing:-.02em}
+.t p{margin:0;color:var(--mute);max-width:30em}
+.t.a{grid-column:span 4;background:linear-gradient(135deg,rgba(61,232,255,.2),rgba(139,107,255,.14))}
+.t.b{grid-column:span 2;background:linear-gradient(160deg,rgba(255,79,163,.22),rgba(255,79,163,.04))}
+.t.c{grid-column:span 2;background:linear-gradient(160deg,rgba(255,194,51,.2),rgba(255,194,51,.03))}
+.t.d{grid-column:span 2}
+.t.e{grid-column:span 2;background:linear-gradient(160deg,rgba(139,107,255,.26),rgba(139,107,255,.05))}
+.scan{display:flex;gap:10px;margin-top:18px;align-items:stretch}
+.scan div{flex:1;border-radius:12px;background:rgba(8,10,40,.55);padding:12px;font-size:13px;color:var(--mute)}
+.scan i{display:block;height:7px;border-radius:4px;background:#3b4399;margin:7px 0}
+.scan i:nth-child(2){width:80%}.scan i:nth-child(3){width:55%;background:var(--cyan)}
+.t.f{grid-column:span 6;background:linear-gradient(135deg,rgba(255,194,51,.16),rgba(61,232,255,.1))}
+.ti{width:30px;height:30px;margin-bottom:12px;color:var(--cyan)}.t.b .ti{color:var(--pink)}.t.c .ti{color:var(--amber)}.t.e .ti{color:#c7b8ff}.t.f .ti{color:var(--amber)}
+.logo .lg{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--cyan),var(--violet) 55%,var(--pink));color:#0c1033}
+.logo .lg svg{width:20px;height:20px}
+svg.lucide{width:1.15em;height:1.15em;vertical-align:-.17em;flex:none}
+.arrow svg{width:20px;height:20px}
+.note svg{width:1em;height:1em}
+.foot{max-width:1180px;margin:0 auto;padding:24px;color:var(--mute);font-size:13px;border-top:1px solid var(--edge)}
+
+dialog{width:min(560px,94vw);border:1px solid var(--edge);border-radius:20px;background:var(--night2);color:var(--paper);padding:26px}
+dialog::backdrop{background:rgba(5,6,25,.7);backdrop-filter:blur(4px)}
+dialog h2{margin:0 0 14px;font-size:21px}
+.rules{padding-left:20px;color:var(--mute)}.rules li{margin:8px 0}
+.chk{display:flex;align-items:center;gap:10px;margin:16px 0}.chk input{width:20px;height:20px;accent-color:var(--cyan)}
+.dfoot{display:flex;gap:10px;justify-content:flex-end}
+.dfoot .btn{padding:10px 20px;font-size:15px}
+.btn:disabled{opacity:.4;cursor:default;transform:none}
+@media(max-width:860px){.hero-in{grid-template-columns:1fr;padding-top:24px}.feat{grid-template-columns:1fr}.t.a,.t.b,.t.c,.t.d,.t.e,.t.f{grid-column:auto}.scan{flex-direction:column}}
+@media(prefers-reduced-motion:reduce){.curve{animation:none;stroke-dashoffset:0}html{scroll-behavior:auto}.btn{transition:none}}
+</style>
+</head>
 <body>
-<header class="top"><h1>문제은행</h1><div class="actions"><span id="who" class="sync"></span><button id="btnOut" class="ghost" hidden>로그아웃</button></div></header>
-<main class="home" id="home"></main>
+<header class="nav">
+  <div class="logo"><span class="lg"><i data-lucide="sigma"></i></span>unvul-bank</div>
+  <div class="r"><span id="who"></span><button id="btnOut" class="link" hidden>로그아웃</button></div>
+</header>
+
+<section class="hero">
+  <svg class="plane" viewBox="0 0 1200 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <g class="g"><path d="M0 80H1200M0 160H1200M0 240H1200M0 400H1200M0 480H1200M0 560H1200M100 0V640M200 0V640M300 0V640M400 0V640M500 0V640M700 0V640M800 0V640M900 0V640M1000 0V640M1100 0V640"/></g>
+    <path class="ax" d="M0 320H1200M600 0V640"/>
+    <path class="curve c1" pathLength="1" d="M60 600Q600 -280 1140 600"/>
+    <path class="curve c2" pathLength="1" d="M0 330C150 150 300 150 450 330S750 510 900 330S1050 150 1200 330"/>
+    <path class="curve c3" pathLength="1" d="M0 610C420 600 840 520 1200 60"/>
+  </svg>
+  <div class="hero-in">
+    <div>
+      <h1>사진 한 장이 문항이 되고, 문항 몇 개가 시험지가 됩니다.</h1>
+      <p class="lead">시험지 사진이나 PDF를 올리면 AI가 문항과 수식을 읽어 옵니다. 단원과 난이도로 골라 담아 한글(HWPX) 파일로 내려받으세요.</p>
+      <div id="cta"></div>
+    </div>
+    <aside class="demo" aria-label="수식 변환 예시">
+      <h2>수식은 이렇게 한글로 넘어가요</h2>
+      <div class="step"><small>문항에 적은 LaTeX</small><code>x=\frac{-b}{2a}</code></div>
+      <div class="arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></div>
+      <div class="step"><small>미리보기</small><span id="eq"></span></div>
+      <div class="arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></div>
+      <div class="step" style="margin:0"><small>한글 수식 편집기 입력</small><code>x={-b} over {2a}</code></div>
+    </aside>
+  </div>
+</section>
+
+<section class="feat" aria-label="주요 기능">
+  <div class="t a"><i class="ti" data-lucide="scan-text"></i><h3>사진·PDF를 올리면 AI가 읽어 옵니다</h3><p>손으로 옮겨 적지 않아도 돼요. 문항별로 나뉘고 단원·난이도·정답 후보까지 채워지며, 저장 전에 직접 고칠 수 있어요.</p>
+    <div class="scan" aria-hidden="true"><div>시험지 사진<i></i><i></i><i></i></div><div>읽은 문항<i></i><i></i><i></i></div></div></div>
+  <div class="t b"><i class="ti" data-lucide="cloud-check"></i><h3>저장하면 바로 동기화</h3><p>새 문항을 만들거나 고치면 곧바로 서버에 반영돼요. 집과 학교 컴퓨터에서 같은 문제를 씁니다.</p></div>
+  <div class="t c"><i class="ti" data-lucide="file-down"></i><h3>한글(HWPX)로 내보내기</h3><p>고른 문항이 수식 포함 문서 한 장으로 나와요.</p></div>
+  <div class="t d"><i class="ti" data-lucide="graduation-cap"></i><h3>2028 수능 과목 기준 분류</h3><p>공통수학1·2, 대수, 미적분Ⅰ·Ⅱ, 확률과 통계, 기하, 기타로 나누고 단원·난이도·연도로 찾아요.</p></div>
+  <div class="t e"><i class="ti" data-lucide="wifi-off"></i><h3>인터넷이 끊겨도 안전</h3><p>먼저 이 기기에 저장하고, 연결되면 자동으로 올려요. 백업 파일로 복원도 됩니다.</p></div>
+<div class="t f"><i class="ti" data-lucide="key-round"></i><h3>학생 자료실: 풀어 보고 확인하기</h3><p>학생은 자료실에서 문항을 검색하고, 직접 풀어 본 뒤 <b>정답·풀이 확인</b> 버튼을 눌러야 정답과 풀이를 볼 수 있어요. 정답은 정답까지 채운 문항에만, 풀이는 선생님이 적은 경우에만 보여요.</p></div>
+</section>
+
+<footer class="foot">직접 만들었거나 사용 권한이 있는 문항만 올려 주세요. 선생님 계정은 신청 후 운영자가 승인합니다.</footer>
+
 <dialog id="dlg"><h2>선생님 신청 전에 확인해 주세요</h2>
 <ul class="rules">
 <li>본인이 직접 만들었거나 사용 권한이 있는 문항만 올릴 수 있어요. 평가원·사설 모의고사 등 저작권이 있는 자료를 허락 없이 올리면 안 돼요.</li>
 <li>신청하면 로그인한 Google 계정의 이메일과 이름이 운영자에게 전달돼요.</li>
 <li>운영자가 확인한 뒤 승인해요. 규칙에 어긋나면 승인이 취소될 수 있어요.</li>
+<li>사진·PDF·문항 내용은 AI 분석을 위해 Google Gemini 무료 서비스로 전송돼요. 무료 서비스라 전송된 내용이 Google의 서비스 개선에 사용될 수 있어요.</li>
 </ul>
 <p><b>신청 후 24시간 이내에 답장이 올 거예요.</b> 결과는 이 화면에서 확인할 수 있어요.</p>
 <label class="chk"><input type="checkbox" id="agree"> 위 내용을 확인했어요</label>
-<div class="foot"><span class="sp"></span><button id="cancel" class="ghost">닫기</button><button id="send" class="primary" disabled>신청하기</button></div></dialog>
-<script type="module" src="js/home.js"></script></body></html>
+<div class="dfoot"><button id="cancel" class="btn sub">닫기</button><button id="send" class="btn go" disabled>신청하기</button></div></dialog>
+<script>try{katex.render('x=\\frac{-b}{2a}',document.getElementById('eq'),{throwOnError:false})}catch(e){}</script>
+<script type="module" src="js/home.js"></script>
+</body>
+</html>

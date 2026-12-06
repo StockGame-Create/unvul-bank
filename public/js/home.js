@@ -1,25 +1,34 @@
+// 첫 화면: 로그인 상태에 따라 버튼이 달라집니다.
+import { ic, icons } from './icons.js';
 const $ = s => document.querySelector(s);
-const me = await fetch('/api/me').then(r => r.ok ? r.json() : null);
-const FEATURES = ['문항 직접 입력·수정과 수식 입력(LaTeX → 한컴 수식 자동 변환)', '단원·난이도·출제연도 분류와 필터 검색', '선택한 문항을 한글(HWPX) 파일로 내보내기', '여러 기기에서 문항 동기화', '내 문제를 올려 나만의 문제은행 만들기'];
-const about = `<section class="card-lg"><h2>선생님 기능</h2><ul>${FEATURES.map(f => `<li>${f}</li>`).join('')}</ul>
-<p class="mute">PDF 업로드 자동 인식(AI)은 준비 중이에요.</p></section>`;
+const ROLE = { admin: '관리자', teacher: '선생님', student: '학생' };
+async function getMe() { try { const r = await fetch('/api/me'); return r.ok ? await r.json() : null; } catch { return null; } }
+const lib = `<a class="btn sub" href="/student.html">${ic('library')}자료실</a>`;
+const apply = label => `<button class="btn sub" id="apply" type="button">${ic('user-check')}${label}</button>`;
 
-function draw() {
-  const h = $('#home');
-  if (!me) { h.innerHTML = `<section class="card-lg"><h2>시작하기</h2><p>Google 계정으로 로그인하세요.</p><a class="btn primary" href="/auth/login">Google로 로그인</a></section>${about}`; return; }
-  $('#who').textContent = me.name; $('#btnOut').hidden = false;
-  if (me.role !== 'student') {
-    h.innerHTML = `<section class="card-lg"><h2>${me.role === 'admin' ? '관리자' : '선생님'}으로 로그인했어요</h2><div class="links"><a class="btn primary" href="/teacher.html">선생님 화면</a>${me.role === 'admin' ? '<a class="btn" href="/admin.html">신청 관리</a>' : ''}</div></section>`; return;
-  }
-  const st = me.status === 'pending' ? `<p class="note">신청이 접수됐어요. 24시간 이내에 답장이 올 거예요.</p>`
-    : me.status === 'rejected' ? `<p class="note">이번 신청은 승인되지 않았어요. 다시 신청할 수 있어요.</p>` : '';
-  h.innerHTML = `<section class="card-lg"><h2>학생 화면</h2><p class="mute">학생용 기능은 아직 준비 중이에요.</p></section>
-    ${about}<section class="card-lg"><h2>선생님 되기</h2><p>선생님이 되면 위 기능을 쓰고 <b>문제를 올릴 수 있어요.</b></p>${st}
-    ${me.status === 'pending' ? '' : '<button id="apply" class="primary">선생님 신청</button>'}</section>`;
+function cta(me) {
+  if (!me) return `<a class="btn go" href="/auth/login">${ic('log-in')}Google로 로그인</a>
+    <p class="note">로그인하면 자료실에서 문제를 검색하고 풀어 볼 수 있어요. 선생님은 신청 후 <b>운영자 승인</b>이 필요해요.</p>`;
+  const teacher = `<a class="btn go" href="/teacher.html">${ic('layout-dashboard')}선생님 화면</a>`;
+  if (me.role === 'admin') return `${teacher}${lib}<a class="btn sub" href="/admin.html">${ic('shield-check')}신청 관리</a>`;
+  if (me.role === 'teacher') return `${teacher}${lib}`;
+  if (me.status === 'pending') return `<a class="btn go" href="/student.html">${ic('library')}자료실 열기</a><p class="note">${ic('clock')} 선생님 신청을 운영자가 확인하고 있어요. 승인되면 이 화면에 선생님 버튼이 나타나요.</p>`;
+  const rej = me.status === 'rejected' ? `<p class="note">이전 신청은 승인되지 않았어요. 규칙을 확인하고 다시 신청할 수 있어요.</p>` : '';
+  return `<a class="btn go" href="/student.html">${ic('library')}자료실 열기</a>${apply(me.status === 'rejected' ? '다시 신청' : '선생님 신청')}${rej}`;
+}
+async function draw() {
+  const me = await getMe();
+  $('#cta').innerHTML = cta(me);
+  $('#who').textContent = me ? `${me.name} · ${ROLE[me.role]}` : '';
+  $('#btnOut').hidden = !me; icons();
   $('#apply')?.addEventListener('click', () => { $('#agree').checked = false; $('#send').disabled = true; $('#dlg').showModal(); });
 }
-$('#agree').onchange = e => $('#send').disabled = !e.target.checked;
+$('#agree').onchange = () => $('#send').disabled = !$('#agree').checked;
 $('#cancel').onclick = () => $('#dlg').close();
-$('#send').onclick = async () => { $('#send').disabled = true; await fetch('/api/apply', { method: 'POST' }); location.reload(); };
+$('#send').onclick = async () => {
+  $('#send').disabled = true;
+  try { const r = await fetch('/api/apply', { method: 'POST' }); if (!r.ok && r.status !== 409) throw new Error(); $('#dlg').close(); await draw(); }
+  catch { alert('신청하지 못했어요. 잠시 뒤 다시 시도해 주세요.'); $('#send').disabled = false; }
+};
 $('#btnOut').onclick = async () => { await fetch('/auth/logout', { method: 'POST' }); location.reload(); };
 draw();

@@ -1,0 +1,50 @@
+/* 자료실 · 시험지 UI. ui.css 다음에 불러오세요: <link rel="stylesheet" href="css/library.css"> */
+.lib-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.lib-h{font-size:20px;margin:0 8px 0 0}.lib-top .search{flex:1;min-width:200px}
+.lib-top .primary b:not(:empty){background:#fff;color:#111;border-radius:99px;padding:0 7px;margin-left:6px;font-size:12px}
+.lb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:14px;align-items:start;margin-top:10px}
+.lb-card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 44px 14px 14px;cursor:pointer}
+.lb-card:hover,.lb-card:focus-visible{border-color:var(--accent)}.lb-card .meta{margin-bottom:8px}.lb-card .bm{position:absolute;top:8px;right:8px}
+/* 시험지 서체·문항 */
+.pp-sheet,.pp-page,.pp-measure{font:13px/1.85 "Batang","Noto Serif KR",serif;color:#000}
+.lb-card .pp-sheet{background:#fff;color:#000;border-radius:4px;padding:8px 10px}.dv-body.pp-sheet{background:#fff;padding:20px 24px;margin:12px 0}
+.pp-measure{position:absolute;left:-9999px;top:0;width:85mm}.pp-blk{break-inside:avoid}
+.pp-lab{display:inline-block;border:1.5px solid #000;padding:1px 16px;margin:0 0 12px;font:700 13px/1.7 "Pretendard Variable",sans-serif;letter-spacing:.2em}
+.pp-row{display:flex;gap:6px}.pp-n{font:700 15px/1.6 "Pretendard Variable",sans-serif;flex:none}.pp-t{flex:1}.pp-p{font-weight:600}
+.pp-box{border:1.5px solid #000;padding:8px 14px;margin:10px 0 10px 22px;line-height:1.9}
+.pp-img{display:block;max-width:min(100%,380px);margin:10px auto}.pp-n+.pp-t~*,.pp-q>.pp-ch{margin-left:0}
+.pp-ch{margin:8px 0 0 22px}.pp-ch.r1{display:flex;justify-content:space-between;gap:6px}.pp-ch.r1 span{white-space:nowrap}
+.pp-ch.r2{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:2px 8px}.pp-ch.r3{display:grid;gap:2px}
+/* 시험지 쪽 */
+.pp-page{position:relative;width:210mm;height:297mm;padding:12mm 15mm 0;margin:0 auto 16px;background:#fff;box-shadow:0 2px 14px #0003;box-sizing:border-box;overflow:hidden}
+.pp-h1{height:30mm}.pp-t1{display:flex;justify-content:space-between;align-items:baseline}.pp-t1 span{font:700 15px "Pretendard Variable",sans-serif;flex:1;text-align:center}.pp-t1 b{font:700 30px/1 serif}
+.pp-t2{display:flex;align-items:center;gap:12mm;margin-top:3mm}.pp-t2 h1{font:800 30px "Pretendard Variable",sans-serif;margin:0;flex:1;text-align:center;padding-right:24mm}
+.pp-oval{border:1.5px solid #000;border-radius:99px;padding:2px 16px;font:600 14px "Pretendard Variable",sans-serif;font-style:normal}
+.pp-h2{height:14mm;display:flex;align-items:baseline;justify-content:space-between;flex-direction:row}.pp-h2.r{flex-direction:row-reverse}.pp-h2 b{font:700 26px/1 serif}.pp-h2 h2{margin:0;font:800 20px "Pretendard Variable",sans-serif;flex:1;text-align:center}
+.pp-cols{display:grid;grid-template-columns:1fr 1fr;border-top:2px solid #000;margin-top:2mm;height:calc(297mm - 12mm - 14mm - 18mm)}
+.pp-h1+.pp-cols{height:calc(297mm - 12mm - 30mm - 18mm)}.pp-cols>div{padding:5mm 5mm 0 0;overflow:hidden}.pp-cols>div+div{padding:5mm 0 0 5mm;border-left:1.5px solid #000}
+.pp-page footer{position:absolute;left:0;right:0;bottom:7mm;text-align:center}.pp-page footer small{position:absolute;right:15mm;bottom:0;font:11px sans-serif;color:#1a3bd0}
+.pp-no{display:inline-flex;gap:14px;border:1.5px solid #000;padding:0 8px;font:700 13px/1.4 sans-serif;background:linear-gradient(to top right,transparent calc(50% - .7px),#000 50%,transparent calc(50% + .7px))}
+/* 시험지 만들기 창 */
+dialog.exam{width:min(1180px,96vw);height:92vh;padding:0;border:0;border-radius:12px;overflow:hidden}dialog.exam[open]{display:grid;grid-template-columns:320px 1fr}
+.ex-side{display:flex;flex-direction:column;gap:10px;padding:16px;border-right:1px solid var(--line);overflow:auto}.ex-side h2{margin:0;font-size:17px}
+.ex-side .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ex-side .exlist{list-style:none;margin:0;padding:0;flex:1;overflow:auto}
+.exlist li{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)}.exlist .t{flex:1;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ex-view{background:#6b7280;overflow:auto;padding:16px 0}.ex-pages.busy{opacity:.5}
+@media(max-width:820px){dialog.exam[open]{grid-template-columns:1fr;grid-template-rows:auto 1fr}.ex-side{max-height:46vh}}
+@media print{.pp-page{margin:0;box-shadow:none}}
+/* ui.css와 맞추기 */
+.lb-card{border-radius:16px;transition:border-color .15s,box-shadow .15s}.lb-card:hover{box-shadow:var(--shadow)}
+.lib-top .primary b:not(:empty){color:var(--accent)}
+dialog.view .dv-body.pp-sheet{padding:20px 24px;border:1px solid var(--line);border-radius:12px;font-size:13.5px;line-height:1.85}
+dialog.exam{max-height:92vh;border-radius:20px}.ex-side .foot{position:static;margin:0;padding:10px 0 0;background:none}
+.ex-view{background:var(--bg)}.ex-pages{transform-origin:top center}
+/* 하얀 종이·버튼 정리 (ui.css의 .body/.dv-body 스타일과 겹치지 않게) */
+.lb-card{padding:12px 14px 14px;gap:0}.lb-card .meta{padding-right:42px;min-height:34px;margin-bottom:8px}
+.lb-card .pp-sheet{padding:10px 14px;border:1px solid #dfe2f4;border-radius:12px;background:#fff;color:#14173a;max-height:19em;overflow:hidden}
+.lb-card .bm{padding:6px;top:8px;right:10px}.lb-card .bm.on{color:var(--accent)}
+dialog.view .dv-body.pp-sheet{font-size:13.5px;padding:18px 22px;border:1px solid #dfe2f4;border-radius:12px;background:#fff;color:#14173a;margin:10px 0 14px}
+.pp-sheet .pp-box{background:#fff;border-color:#222}
+.lib-top .lib-h{white-space:nowrap}.lib-top button{flex:none;white-space:nowrap}
+.lib-top .primary b:not(:empty){display:inline-block;min-width:20px;text-align:center;line-height:20px;background:#fff;color:#0c1033;font-weight:700}
+.lib-top .ghost.on{background:var(--sel);color:var(--accent);border-color:var(--accent)}
+dialog.view .foot button{flex:none}

@@ -6,6 +6,9 @@ compatibility_date = "2026-01-01"
 directory = "./public"
 binding = "ASSETS"
 
+[placement]
+region = "aws:us-east-1"
+
 [vars]
 GH_REPO = "StockGame-Create/unvul-bank"
 ADMIN_EMAIL = "1111116gae@gmail.com"

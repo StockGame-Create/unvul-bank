@@ -1,0 +1,95 @@
+// 공용: 교육과정(2028 수능 기준), 입력 검증, 화면 도우미
+import { ic, icons } from './icons.js';
+
+export const DIFFS = ['하', '중', '상', '최상'];
+
+// 비고 = 2028학년도 수능 기준 과목. 공통수학은 고1, 대수·미적분Ⅰ·확률과 통계는 고2·3.
+export const CUR = [
+  { subject: '공통수학1', grade: '고1', units: [
+    ['다항식', ['다항식의 연산', '항등식과 나머지 정리', '인수분해']],
+    ['방정식과 부등식', ['복소수와 이차방정식', '이차방정식과 이차함수', '여러 가지 방정식과 부등식']],
+    ['경우의 수', ['합의 법칙과 곱의 법칙', '순열과 조합']],
+    ['행렬', ['행렬과 그 연산']]] },
+  { subject: '공통수학2', grade: '고1', units: [
+    ['도형의 방정식', ['평면좌표', '직선의 방정식', '원의 방정식', '도형의 이동']],
+    ['집합과 명제', ['집합', '명제']],
+    ['함수와 그래프', ['함수', '유리함수와 무리함수']]] },
+  { subject: '대수', grade: '고2·3', units: [
+    ['지수함수와 로그함수', ['지수와 로그', '지수함수와 로그함수']],
+    ['삼각함수', ['삼각함수', '사인법칙과 코사인법칙']],
+    ['수열', ['등차수열과 등비수열', '수열의 합', '수학적 귀납법']]] },
+  { subject: '미적분Ⅰ', grade: '고2·3', units: [
+    ['함수의 극한과 연속', ['함수의 극한', '함수의 연속']],
+    ['미분', ['미분계수', '도함수', '도함수의 활용']],
+    ['적분', ['부정적분', '정적분', '정적분의 활용']]] },
+  { subject: '확률과 통계', grade: '고2·3', units: [
+    ['경우의 수', ['순열과 조합', '이항정리']],
+    ['확률', ['확률의 개념과 활용', '조건부확률']],
+    ['통계', ['확률분포', '통계적 추정']]] },
+];
+export const SUBJECTS = CUR.map(c => c.subject);
+export const gradeOf = s => CUR.find(c => c.subject === s)?.grade || '';
+export const unitsOf = s => (CUR.find(c => c.subject === s)?.units || []).map(u => u[0]);
+export const topicsOf = (s, u) => CUR.find(c => c.subject === s)?.units.find(x => x[0] === u)?.[1] || [];
+export const ALL_UNITS = [...new Set(CUR.flatMap(c => c.units.map(u => u[0])))];
+// AI에게 넘기는 단원 목록: "과목 · 단원" (마지막은 어디에도 안 맞을 때)
+export const UNIT_LABELS = [...CUR.flatMap(c => c.units.map(u => `${c.subject} · ${u[0]}`)), '기타'];
+export const parseLabel = l => {
+  const [s, u] = String(l || '').split(' · ');
+  return u && SUBJECTS.includes(s) && unitsOf(s).includes(u) ? { subject: s, unit: u } : null;
+};
+// 예전(과목 구분 없던) 문항의 단원을 새 체계로 옮길 때 쓰는 표
+export const LEGACY = {
+  '지수함수와 로그함수': ['대수', '지수함수와 로그함수'], '삼각함수': ['대수', '삼각함수'], '수열': ['대수', '수열'],
+  '함수의 극한과 연속': ['미적분Ⅰ', '함수의 극한과 연속'], '미분': ['미적분Ⅰ', '미분'], '적분': ['미적분Ⅰ', '적분'],
+};
+
+// 필수 항목: 비고(과목)·단원·난이도·출제연도·본문·정답·풀이
+export function missing(p) {
+  const m = [], add = (key, label) => m.push({ key, label });
+  if (!SUBJECTS.includes(p.subject)) add('subject', '비고(과목)');
+  if (!unitsOf(p.subject).includes(p.unit)) add('unit', '단원');
+  if (!DIFFS.includes(p.difficulty)) add('difficulty', '난이도');
+  if (!Number.isInteger(p.year) || p.year < 1990 || p.year > 2100) add('year', '출제연도');
+  if (!String(p.body || '').trim()) add('body', '본문');
+  if (!String(p.answer || '').trim()) add('answer', '정답');
+  if (!String(p.solution || '').trim()) add('solution', '풀이');
+  return m;
+}
+
+export const $ = s => document.querySelector(s);
+export const $$ = s => [...document.querySelectorAll(s)];
+export const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export function fillSel(el, arr, ph, val = '') {
+  el.innerHTML = (ph != null ? `<option value="">${esc(ph)}</option>` : '') + arr.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  el.value = arr.map(String).includes(String(val)) ? String(val) : (ph != null ? '' : String(arr[0] ?? ''));
+}
+const render = x => { try { return globalThis.katex ? katex.renderToString(x, { throwOnError: false }) : esc(x); } catch { return esc(x); } };
+export const math = t => String(t ?? '').split(/(\$[^$]+\$)/).map(s =>
+  s.length > 2 && s.startsWith('$') && s.endsWith('$') ? render(s.slice(1, -1)) : esc(s).replace(/\n/g, '<br>')).join('');
+
+export async function api(path, opt = {}) {
+  const body = opt.body && typeof opt.body !== 'string' ? JSON.stringify(opt.body) : opt.body;
+  const r = await fetch(path, { ...opt, body, headers: { 'Content-Type': 'application/json', ...opt.headers } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || '오류 ' + r.status); e.status = r.status; throw e; }
+  return d;
+}
+export function dl(blob, name) {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000); // 바로 해제하면 브라우저에 따라 다운로드가 실패해요
+}
+export const today = () => new Date().toISOString().slice(0, 10);
+
+export function toast(msg, kind = 'ok') {
+  let box = $('#toasts');
+  if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.setAttribute('popover', 'manual'); box.setAttribute('role', 'status'); document.body.append(box); }
+  try { box.hidePopover(); box.showPopover(); } catch {} // 열려 있는 대화상자 위에도 보이게
+  const t = document.createElement('div');
+  t.className = 'toast ' + kind;
+  t.innerHTML = ic(kind === 'err' ? 'triangle-alert' : kind === 'info' ? 'info' : 'circle-check') + `<span>${esc(msg)}</span>`;
+  box.append(t); icons();
+  setTimeout(() => t.classList.add('out'), 3200);
+  setTimeout(() => t.remove(), 3700);
+}
