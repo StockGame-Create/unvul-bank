@@ -1,5 +1,5 @@
 // 문항 입력/수정 창. 비고(과목)·단원·난이도·출제연도·본문·정답·풀이는 모두 필수.
-import { $, esc, math, fillSel, SUBJECTS, DIFFS, unitsOf, topicsOf, gradeOf, UNIT_LABELS, parseLabel, missing, api, toast } from './util.js';
+import { $, esc, math, fillSel, SUBJECTS, DIFFS, unitsOf, topicsOf, gradeOf, UNIT_LABELS, parseLabel, missing, fixMath, api, toast } from './util.js';
 import { ic, icons } from './icons.js';
 import { latexToHnc } from './latex2hnc.js';
 import { probHTML } from './render.js';
@@ -8,7 +8,6 @@ let cur = null, cb = {}, tried = false, busy = false, curImg = '';
 const TOOLS = [['분수', '\\frac{}{}'], ['√', '\\sqrt{}'], ['n제곱근', '\\sqrt[n]{}'], ['x²', '^{}'], ['x₁', '_{}'], ['∫', '\\int_{}^{}'], ['Σ', '\\sum_{k=1}^{n}'], ['lim', '\\lim_{x\\to }'],
   ['sin', '\\sin '], ['cos', '\\cos '], ['π', '\\pi '], ['θ', '\\theta '], ['≤', '\\le '], ['≥', '\\ge '], ['±', '\\pm '], ['·', '\\cdot '], ['∞', '\\infty '], ['경우', '\\begin{cases} a & (x>0) \\\\ b & (x\\le 0) \\end{cases}']];
 const val = id => $('#' + id).value.trim();
-const unitSel = (s, v) => { const u = unitsOf(s); fillSel($('#eUnit'), u, !s ? '과목을 먼저 고르세요' : u.length ? '단원 선택' : '단원 없음 · 건너뛰기', v); $('#eUnit').disabled = !!s && !u.length; };
 let target = 'eBody'; // 도구 모음이 입력할 칸(본문 또는 풀이)
 
 export function initEdit(handlers) {
@@ -26,7 +25,7 @@ export function initEdit(handlers) {
     const k = ins.indexOf('{}'); if (k >= 0 && !wrap) ta.setSelectionRange(s + k + 1, s + k + 1);
     ta.focus(); preview(); touch();
   };
-  $('#eSubject').addEventListener('change', () => { unitSel($('#eSubject').value); fillSel($('#eTopic'), [], '선택 안 함'); touch(); });
+  $('#eSubject').addEventListener('change', () => { fillSel($('#eUnit'), unitsOf($('#eSubject').value), $('#eSubject').value ? '단원 선택' : '과목을 먼저 고르세요'); fillSel($('#eTopic'), [], '선택 안 함'); touch(); });
   $('#eUnit').addEventListener('change', () => { fillSel($('#eTopic'), topicsOf($('#eSubject').value, $('#eUnit').value), '선택 안 함', guessTopic($('#eSubject').value, $('#eUnit').value, val('eBody') + ' ' + val('eBox'))); touch(); });
   ['eBody', 'eSol'].forEach(id => $('#' + id).addEventListener('input', preview));
   $('#dlg').addEventListener('input', touch); $('#dlg').addEventListener('change', touch);
@@ -38,13 +37,13 @@ export function initEdit(handlers) {
   $('#eImgFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) { try { setImg(await imgData(f)); preview(); } catch { toast('그림을 읽지 못했어요', 'err'); } } };
   $('#btnImgDel').onclick = () => { setImg(''); preview(); };
   $('#eType').onchange = () => { $('#chWrap').hidden = val('eType') === '단답형'; preview(); };
-  $('#dlg').addEventListener('input', e => { if (/^e(Box|Ch|Pts|Num)/.test(e.target.id)) preview(); });
+  $('#dlg').addEventListener('input', e => { if (/^e(Box|Ch|Pts)/.test(e.target.id)) preview(); });
   $('#dlg').addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); } });
 }
 const collect = () => ({ ...(cur || {}), subject: val('eSubject'), unit: val('eUnit'), topic: val('eTopic'), difficulty: val('eDiff'),
-  year: +val('eYear') || null, number: +val('eNum') || null, source: val('eSrc'), type: val('eType') || '객관식', points: +val('ePts') || null, box: val('eBox'),
-  choices: val('eType') === '단답형' ? [] : [0, 1, 2, 3, 4].map(i => val('eCh' + i)), image: curImg,
-  body: val('eBody'), answer: val('eAns'), solution: val('eSol') });
+  year: +val('eYear') || null, source: val('eSrc'), type: val('eType') || '객관식', points: +val('ePts') || null, box: fixMath(val('eBox')),
+  choices: val('eType') === '단답형' ? [] : [0, 1, 2, 3, 4].map(i => fixMath(val('eCh' + i))), image: curImg,
+  body: fixMath(val('eBody')), answer: fixMath(val('eAns')), solution: fixMath(val('eSol')) });
 function setImg(s) { curImg = s; const i = $('#eImgPv'); i.hidden = !s; if (s) i.src = s; $('#btnImgDel').hidden = !s; }
 async function imgData(f) { // 그림은 긴 변 800px로 줄여 저장해요 (저장 용량 절약)
   const b = await createImageBitmap(f), k = Math.min(1, 800 / Math.max(b.width, b.height));
@@ -67,9 +66,9 @@ async function save() {
 }
 function preview() {
   const v = $('#eBody').value;
-  $('#preview').innerHTML = v ? probHTML(collect(), { num: true }) : '<span class="lbl">본문을 입력하면 여기에 보여요</span>';
+  $('#preview').innerHTML = v ? probHTML(collect()) : '<span class="lbl">본문을 입력하면 여기에 보여요</span>';
   $('#pvSol').innerHTML = math($('#eSol').value) || '<span class="lbl">풀이를 입력하면 여기에 보여요</span>';
-  $('#hncOut').textContent = ((v + ' ' + val('eBox')).match(/\$[^$]+\$/g) || []).map(m => latexToHnc(m.slice(1, -1))).join('\n') || '(수식 없음)';
+  $('#hncOut').textContent = (fixMath(v + ' ' + val('eBox')).match(/\$[^$]+\$/g) || []).map(m => latexToHnc(m.slice(1, -1))).join('\n') || '(수식 없음)';
 }
 async function fillByAI() {
   const body = val('eBody'), msg = $('#aiMsg'); if (busy) return;
@@ -94,10 +93,10 @@ export function openEditor(p) {
   $('#dlgTitle').innerHTML = `${ic(p ? 'pencil' : 'plus')}${p ? '문항 수정' : '새 문항'} <small>* 표시는 필수</small>`;
   const sub = p?.subject || '';
   $('#eSubject').value = SUBJECTS.includes(sub) ? sub : '';
-  unitSel(sub, p?.unit);
+  fillSel($('#eUnit'), unitsOf(sub), sub ? '단원 선택' : '과목을 먼저 고르세요', p?.unit);
   fillSel($('#eTopic'), topicsOf(sub, p?.unit), '선택 안 함', p?.topic || guessTopic(sub, p?.unit, (p?.body || '') + ' ' + (p?.box || '')));
   $('#eDiff').value = DIFFS.includes(p?.difficulty) ? p.difficulty : '';
-  $('#eYear').value = p?.year || ''; $('#eNum').value = p?.number || ''; $('#eSrc').value = p?.source || '';
+  $('#eYear').value = p?.year || ''; $('#eSrc').value = p?.source || '';
   $('#eBody').value = p?.body || '';
   $('#eType').value = p?.type === '단답형' ? '단답형' : '객관식'; $('#chWrap').hidden = $('#eType').value === '단답형';
   $('#ePts').value = p?.points ? String(p.points) : ''; $('#eBox').value = p?.box || '';

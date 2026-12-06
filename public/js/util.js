@@ -26,9 +26,6 @@ export const CUR = [
     ['경우의 수', ['순열과 조합', '이항정리']],
     ['확률', ['확률의 개념과 활용', '조건부확률']],
     ['통계', ['확률분포', '통계적 추정']]] },
-  { subject: '미적분Ⅱ', grade: '고3', units: [] }, // 단원 없음: 선택 없이 넘어감
-  { subject: '기하', grade: '고3', units: [] },
-  { subject: '기타', grade: '', units: [] },
 ];
 export const SUBJECTS = CUR.map(c => c.subject);
 export const gradeOf = s => CUR.find(c => c.subject === s)?.grade || '';
@@ -51,11 +48,12 @@ export const LEGACY = {
 export function missing(p) {
   const m = [], add = (key, label) => m.push({ key, label });
   if (!SUBJECTS.includes(p.subject)) add('subject', '비고(과목)');
-  if (unitsOf(p.subject).length && !unitsOf(p.subject).includes(p.unit)) add('unit', '단원'); // 단원이 없는 과목(미적분Ⅱ·기하·기타)은 건너뜀
+  if (!unitsOf(p.subject).includes(p.unit)) add('unit', '단원');
   if (!DIFFS.includes(p.difficulty)) add('difficulty', '난이도');
   if (!Number.isInteger(p.year) || p.year < 1990 || p.year > 2100) add('year', '출제연도');
   if (!String(p.body || '').trim()) add('body', '본문');
   if (!String(p.answer || '').trim()) add('answer', '정답');
+  if (!String(p.solution || '').trim()) add('solution', '풀이');
   return m;
 }
 
@@ -67,7 +65,26 @@ export function fillSel(el, arr, ph, val = '') {
   el.value = arr.map(String).includes(String(val)) ? String(val) : (ph != null ? '' : String(arr[0] ?? ''));
 }
 const render = x => { try { return globalThis.katex ? katex.renderToString(x, { throwOnError: false }) : esc(x); } catch { return esc(x); } };
-export const math = t => String(t ?? '').split(/(\$[^$]+\$)/).map(s =>
+
+// 수식 정리: \( \)·\[ \]·$$ 는 $ 하나로 통일하고, $ 없이 그냥 적은 LaTeX(\frac, x^2, a_n …)는 $ 로 감싸 줘요.
+// 이미 $ 로 감싼 부분은 건드리지 않아요. 한글이나 줄바꿈을 만나면 수식이 끝난 것으로 봐요.
+const ENV = /\\begin\{([a-zA-Z]+\*?)\}[\s\S]*?\\end\{\1\}/g; // cases, pmatrix 등은 여러 줄이어도 한 덩어리
+const RUN = /[ -#%-~]+/g;                                     // 한글·줄바꿈·$ 를 뺀 ASCII 덩어리
+const TRIG = /\\[a-zA-Z]+|[\^_]\s*[{A-Za-z0-9\\]/;             // LaTeX 명령이나 첨자가 있으면 수식으로 봄
+const wrapRuns = s => s.replace(RUN, r => {
+  if (!TRIG.test(r)) return r;
+  const [, a, b, c] = /^(\s*)([\s\S]*?)([\s.,;:?!]*)$/.exec(r); // 앞뒤 공백·문장부호는 수식 밖에 둠
+  return b ? `${a}$${b}$${c}` : r;
+});
+const wrapPlain = s => {
+  let out = '', last = 0;
+  for (const m of s.matchAll(ENV)) { out += wrapRuns(s.slice(last, m.index)) + `$${m[0]}$`; last = m.index + m[0].length; }
+  return out + wrapRuns(s.slice(last));
+};
+export const fixMath = t => String(t ?? '').replace(/\\\(|\\\)|\\\[|\\\]/g, '$').replace(/\$\$([^$]+)\$\$/g, '$$$1$$')
+  .split(/(\$[^$]+\$)/).map(s => s.length > 2 && s.startsWith('$') && s.endsWith('$') ? s : wrapPlain(s)).join('');
+
+export const math = t => fixMath(t).split(/(\$[^$]+\$)/).map(s =>
   s.length > 2 && s.startsWith('$') && s.endsWith('$') ? render(s.slice(1, -1)) : esc(s).replace(/\n/g, '<br>')).join('');
 
 export async function api(path, opt = {}) {
