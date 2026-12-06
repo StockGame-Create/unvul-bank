@@ -56,6 +56,7 @@ export function missing(p) {
   if (!Number.isInteger(p.year) || p.year < 1990 || p.year > 2100) add('year', '출제연도');
   if (!String(p.body || '').trim()) add('body', '본문');
   if (!String(p.answer || '').trim()) add('answer', '정답');
+  if (!String(p.solution || '').trim()) add('solution', '풀이');
   return m;
 }
 

@@ -62,7 +62,7 @@ const roleOf = (env, email, u) => { const e = email.toLowerCase(); return e === 
 // ── 자료실: 승인된 선생님(관리자 포함)의 "필수 항목이 모두 채워진" 문항만 모음. 정답·풀이는 목록에 싣지 않음.
 const NOUNIT = new Set(['미적분Ⅱ', '기하', '기타']); // 단원이 없는 과목
 const done = p => p && !p.deleted && typeof p.subject === 'string' && p.subject && typeof p.unit === 'string' && (p.unit || NOUNIT.has(p.subject)) && p.difficulty &&
-  Number.isInteger(p.year) && String(p.body || '').trim() && String(p.answer || '').trim();
+  Number.isInteger(p.year) && String(p.body || '').trim() && String(p.answer || '').trim() && String(p.solution || '').trim();
 async function library(env, users) {
   if (Date.now() - LIB.at < 60000) return LIB;
   const r = await rel(env), latest = new Map();

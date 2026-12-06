@@ -9,6 +9,8 @@ const TOOLS = [['분수', '\\frac{}{}'], ['√', '\\sqrt{}'], ['n제곱근', '\\
   ['sin', '\\sin '], ['cos', '\\cos '], ['π', '\\pi '], ['θ', '\\theta '], ['≤', '\\le '], ['≥', '\\ge '], ['±', '\\pm '], ['·', '\\cdot '], ['∞', '\\infty '], ['경우', '\\begin{cases} a & (x>0) \\\\ b & (x\\le 0) \\end{cases}']];
 const val = id => $('#' + id).value.trim();
 const unitSel = (s, v) => { const u = unitsOf(s); fillSel($('#eUnit'), u, !s ? '과목을 먼저 고르세요' : u.length ? '단원 선택' : '단원 없음 · 건너뛰기', v); $('#eUnit').disabled = !!s && !u.length; };
+// 단원이 없는 과목(미적분Ⅱ·기하·기타)은 소단원도 고를 수 없게 잠가요
+const topicSel = (s, u, v) => { const none = !!s && !unitsOf(s).length; fillSel($('#eTopic'), topicsOf(s, u), none ? '소단원 없음' : '선택 안 함', v); $('#eTopic').disabled = none; };
 let target = 'eBody'; // 도구 모음이 입력할 칸(본문 또는 풀이)
 
 export function initEdit(handlers) {
@@ -26,8 +28,8 @@ export function initEdit(handlers) {
     const k = ins.indexOf('{}'); if (k >= 0 && !wrap) ta.setSelectionRange(s + k + 1, s + k + 1);
     ta.focus(); preview(); touch();
   };
-  $('#eSubject').addEventListener('change', () => { unitSel($('#eSubject').value); fillSel($('#eTopic'), [], '선택 안 함'); touch(); });
-  $('#eUnit').addEventListener('change', () => { fillSel($('#eTopic'), topicsOf($('#eSubject').value, $('#eUnit').value), '선택 안 함', guessTopic($('#eSubject').value, $('#eUnit').value, val('eBody') + ' ' + val('eBox'))); touch(); });
+  $('#eSubject').addEventListener('change', () => { unitSel($('#eSubject').value); topicSel($('#eSubject').value, ''); touch(); });
+  $('#eUnit').addEventListener('change', () => { topicSel($('#eSubject').value, $('#eUnit').value, guessTopic($('#eSubject').value, $('#eUnit').value, val('eBody') + ' ' + val('eBox'))); touch(); });
   ['eBody', 'eSol'].forEach(id => $('#' + id).addEventListener('input', preview));
   $('#dlg').addEventListener('input', touch); $('#dlg').addEventListener('change', touch);
   $('#btnCancel').onclick = () => $('#dlg').close();
@@ -95,7 +97,7 @@ export function openEditor(p) {
   const sub = p?.subject || '';
   $('#eSubject').value = SUBJECTS.includes(sub) ? sub : '';
   unitSel(sub, p?.unit);
-  fillSel($('#eTopic'), topicsOf(sub, p?.unit), '선택 안 함', p?.topic || guessTopic(sub, p?.unit, (p?.body || '') + ' ' + (p?.box || '')));
+  topicSel(sub, p?.unit, p?.topic || guessTopic(sub, p?.unit, (p?.body || '') + ' ' + (p?.box || '')));
   $('#eDiff').value = DIFFS.includes(p?.difficulty) ? p.difficulty : '';
   $('#eYear').value = p?.year || ''; $('#eNum').value = p?.number || ''; $('#eSrc').value = p?.source || '';
   $('#eBody').value = p?.body || '';
