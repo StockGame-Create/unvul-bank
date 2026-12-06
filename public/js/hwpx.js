@@ -154,6 +154,3 @@ export async function buildHwpx(problems, title = '문제지', opts = {}) {
   put('Contents/section0.xml', section);
   return zip.generateAsync({ type: 'blob', mimeType: 'application/hwp+zip', compression: 'DEFLATE' });
 }
-  put('Contents/section0.xml', section);
-  return zip.generateAsync({ type: 'blob', mimeType: 'application/hwp+zip', compression: 'DEFLATE' });
-}
