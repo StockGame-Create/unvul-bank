@@ -2,6 +2,7 @@
 // 여기서는 본문(section0.xml)만 만들어요. JSZip은 HTML에서 불러와요.
 import { latexToHnc } from './latex2hnc.js';
 import { T } from './hwpx-template.js';
+import { fixMath } from './util.js';
 
 const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>';
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -83,7 +84,7 @@ const para = (inner, head = '', pr = 0) => `<hp:p id="${pid++}" paraPrIDRef="${p
 // 본문 한 문항 → 문단 여러 개 (줄바꿈마다 새 문단, $…$ 는 수식)
 function paragraphs(body, prefix) {
   const out = []; let cur = [text(prefix)];
-  for (const seg of String(body ?? '').split(/(\$[^$]+\$)/)) {
+  for (const seg of fixMath(body).split(/(\$[^$]+\$)/)) { // $ 없이 적은 LaTeX도 수식으로 바꿔서 넣어요
     if (seg.length > 2 && seg.startsWith('$') && seg.endsWith('$')) cur.push(equation(seg.slice(1, -1)));
     else seg.split(/\r?\n/).forEach((line, i) => { if (i) { out.push(cur.join('')); cur = []; } cur.push(text(line)); });
   }
@@ -150,6 +151,9 @@ export async function buildHwpx(problems, title = '문제지', opts = {}) {
   put('Contents/content.hpf', T.HPF.replaceAll('{{TITLE}}', esc(title)).replaceAll('{{ISO}}', iso).replace('</opf:manifest>', items + '</opf:manifest>'));
   pics.forEach(b => put(`BinData/${b.id}.jpg`, b.b64, { base64: true }));
   put('Contents/header.xml', header());
+  put('Contents/section0.xml', section);
+  return zip.generateAsync({ type: 'blob', mimeType: 'application/hwp+zip', compression: 'DEFLATE' });
+}
   put('Contents/section0.xml', section);
   return zip.generateAsync({ type: 'blob', mimeType: 'application/hwp+zip', compression: 'DEFLATE' });
 }
