@@ -1,6 +1,8 @@
 /* unvul-bank 작업 화면(선생님·학생) 공용 스타일. 아이콘은 Lucide. */
 :root{--bg:#f3f4ff;--panel:#fff;--ink:#14173a;--mute:#5f658f;--line:#dfe2f4;--accent:#5b4bff;--accent2:#0aa5c8;--pink:#d92f86;--amber:#c98400;--ok:#0f9d73;--danger:#d93a4b;--sel:rgba(91,75,255,.08);--glass:rgba(255,255,255,.78);--shadow:0 10px 30px -14px rgba(40,40,120,.35);--grad:linear-gradient(120deg,#5b4bff,#0aa5c8)}
-@media (prefers-color-scheme:dark){:root{--bg:#0c1033;--panel:#151a4a;--ink:#f4f6ff;--mute:#a9b0e6;--line:rgba(255,255,255,.13);--accent:#9a85ff;--accent2:#3de8ff;--pink:#ff6fb5;--amber:#ffc233;--ok:#4be3b0;--danger:#ff7b88;--sel:rgba(154,133,255,.16);--glass:rgba(12,16,51,.78);--shadow:0 16px 40px -18px #000;--grad:linear-gradient(120deg,#8b6bff,#3de8ff)}}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--bg:#0c1033;--panel:#151a4a;--ink:#f4f6ff;--mute:#a9b0e6;--line:rgba(255,255,255,.13);--accent:#9a85ff;--accent2:#3de8ff;--pink:#ff6fb5;--amber:#ffc233;--ok:#4be3b0;--danger:#ff7b88;--sel:rgba(154,133,255,.16);--glass:rgba(12,16,51,.78);--shadow:0 16px 40px -18px #000;--grad:linear-gradient(120deg,#8b6bff,#3de8ff)}}
+:root[data-theme="dark"]{--bg:#0c1033;--panel:#151a4a;--ink:#f4f6ff;--mute:#a9b0e6;--line:rgba(255,255,255,.13);--accent:#9a85ff;--accent2:#3de8ff;--pink:#ff6fb5;--amber:#ffc233;--ok:#4be3b0;--danger:#ff7b88;--sel:rgba(154,133,255,.16);--glass:rgba(12,16,51,.78);--shadow:0 16px 40px -18px #000;--grad:linear-gradient(120deg,#8b6bff,#3de8ff);color-scheme:dark}
+:root[data-theme="light"]{color-scheme:light}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:radial-gradient(900px 500px at 85% -10%,rgba(91,75,255,.12),transparent 60%),var(--bg);color:var(--ink);font:15px/1.65 "Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;min-height:100vh}

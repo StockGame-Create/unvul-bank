@@ -1,7 +1,9 @@
 // 소단원 자동 추천: 단원이 정해진 문항의 본문·박스 글을 보고 소단원을 골라요. (대수 · 미적분Ⅰ · 확률과 통계)
 // 규칙은 위에서부터 먼저 맞는 것을 쓰고, 마지막(정규식 없음)은 기본값이에요. 틀리면 직접 바꾸면 돼요.
-import { CUR } from './util.js';
-export const ALL_TOPICS = [...new Set(CUR.flatMap(c => c.units.flatMap(u => u[1])))];
+import { CUR, onCurriculum } from './util.js';
+const topics = () => [...new Set(CUR.flatMap(c => c.units.flatMap(u => u[1])))];
+export let ALL_TOPICS = topics();
+onCurriculum(() => { ALL_TOPICS = topics(); }); // 교육과정을 고치면 소단원 목록도 다시 만들어요
 const RULES = {
   '대수|지수함수와 로그함수': [['지수함수와 로그함수', /지수함수|로그함수|점근선|y\s*=\s*\\log|y\s*=\s*[0-9a]\^/], ['지수와 로그']],
   '대수|삼각함수': [['사인법칙과 코사인법칙', /사인법칙|코사인법칙|외접원|삼각형\s*ABC|\\sin\s*[A-C]\b|\\cos\s*[A-C]\b/], ['삼각함수']],

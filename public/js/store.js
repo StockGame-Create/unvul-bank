@@ -19,7 +19,12 @@ export async function init(sub) {
   if (fix.length) { await db.problems.bulkPut(fix); schedule(); }
 }
 
-export const list = async () => (await db.problems.toArray()).filter(p => !p.deleted);
+// 내 교육과정(과목·단원·소단원) 설정은 문항과 같은 저장소의 특수 기록(meta)으로 둬서 기기 사이에도 함께 동기화돼요.
+// 문항 목록·자료실에는 나오지 않아요(list()가 걸러내고, 자료실은 subject·body가 없어 제외).
+const CURID = '__curriculum__';
+export const loadCur = async () => { const r = await db.problems.get(CURID); return r && !r.deleted ? r.cur : null; };
+export async function saveCur(cur) { await db.problems.put({ id: CURID, meta: true, cur: cur || null, updatedAt: Date.now() }); schedule(); }
+export const list = async () => (await db.problems.toArray()).filter(p => !p.deleted && !p.meta);
 export async function put(p) {
   const rec = { ...p, id: p.id || crypto.randomUUID(), updatedAt: Date.now() };
   await db.problems.put(rec); schedule(); return rec;

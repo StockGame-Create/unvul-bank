@@ -59,10 +59,12 @@ const mutateUsers = (env, fn) => mutateData(env, d => fn(d.users));
 const SUPER = env => (env.SUPER_EMAIL || '1111116gae@gmail.com').toLowerCase(); // 최고 관리자(adminreal 소유자)
 const roleOf = (env, email, u) => { const e = email.toLowerCase(); return e === SUPER(env) || e === (env.ADMIN_EMAIL || '').toLowerCase() || ADM.has(e) ? 'admin' : u?.status === 'approved' ? 'teacher' : 'student'; };
 
-// ── 자료실: 승인된 선생님(관리자 포함)의 "필수 항목이 모두 채워진" 문항만 모음. 정답·풀이는 목록에 싣지 않음.
-const NOUNIT = new Set(['미적분Ⅱ', '기하', '기타']); // 단원이 없는 과목
-const done = p => p && !p.deleted && typeof p.subject === 'string' && p.subject && typeof p.unit === 'string' && (p.unit || NOUNIT.has(p.subject)) && p.difficulty &&
-  Number.isInteger(p.year) && String(p.body || '').trim() && String(p.answer || '').trim() && String(p.solution || '').trim();
+// ── 자료실: 승인된 선생님(관리자 포함)의 "필수 항목이 모두 채워진" 문항만 모음. 정답·풀이는 목록에 싣지 않음(없어도 공개).
+const NOUNIT = new Set(['기타']); // 단원이 없는 과목 (미적분Ⅱ·기하도 이제 단원이 있어요)
+const BASE = new Set(["공통수학1", "공통수학2", "대수", "미적분Ⅰ", "확률과 통계", "미적분Ⅱ", "기하", "기타"]); // 기본 과목. 그 밖의 과목은 선생님이 직접 추가한 것이라 단원이 없어도 돼요
+const unitOk = p => p.unit || NOUNIT.has(p.subject) || !BASE.has(p.subject);
+const done = p => p && !p.deleted && typeof p.subject === 'string' && p.subject && typeof p.unit === 'string' && unitOk(p) && p.difficulty &&
+  Number.isInteger(p.year) && String(p.body || '').trim(); // 정답·풀이는 선택
 async function library(env, users) {
   if (Date.now() - LIB.at < 60000) return LIB;
   const r = await rel(env), latest = new Map();
@@ -102,7 +104,7 @@ export default {
       const u = t.access_token && await (await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: 'Bearer ' + t.access_token } })).json();
       if (!u?.sub || !u.email_verified) return new Response('Google 로그인에 실패했어요.', { status: 400 });
       const h = new Headers({ Location: '/' });
-      h.append('Set-Cookie', `sid=${await mkSession(env, { sub: u.sub, email: u.email, name: u.name || u.email, exp: Date.now() + 30 * 864e5 })}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`);
+      h.append('Set-Cookie', `sid=${await mkSession(env, { sub: u.sub, email: u.email, name: u.name || u.email, picture: u.picture || '', exp: Date.now() + 30 * 864e5 })}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`);
       h.append('Set-Cookie', 'st=; Path=/auth; Max-Age=0');
       return new Response(null, { status: 302, headers: h });
     }
@@ -116,7 +118,7 @@ export default {
       if (p === '/api/me') {
         if (role === 'admin' && !me) // 관리자의 문항도 자료실에 나오도록 명단에 한 번 기록
           await mutateUsers(env, u => { u[s.sub] = { email: s.email, name: s.name, status: 'approved', appliedAt: Date.now(), admin: true }; });
-        return J({ sub: s.sub, email: s.email, name: s.name, role, super: s.email.toLowerCase() === SUPER(env), status: me?.status || null, appliedAt: me?.appliedAt || null });
+        return J({ sub: s.sub, email: s.email, name: s.name, picture: s.picture || '', role, super: s.email.toLowerCase() === SUPER(env), status: me?.status || null, appliedAt: me?.appliedAt || null });
       }
       if (p === '/api/apply' && req.method === 'POST') {
         if (role !== 'student') return J({ error: 'already' }, 409);

@@ -7,7 +7,7 @@ import { ic, icons } from './icons.js';
 const PAGE = 20, MARK = 'ub_marks', kOf = p => p.subject + '|' + p.unit;
 const readMarks = () => { try { return new Set(JSON.parse(localStorage.getItem(MARK) || '[]')); } catch { return new Set(); } };
 const SORT = { recent: (a, b) => b.t - a.t, year: (a, b) => b.year - a.year || b.t - a.t, diff: (a, b) => DIFFS.indexOf(a.difficulty) - DIFFS.indexOf(b.difficulty), rand: (a, b) => a.r - b.r };
-const order = k => { const [s, u] = k.split('|'); return SUBJECTS.indexOf(s) * 100 + Math.max(0, UNIT_LABELS.indexOf(`${s} · ${u}`)); };
+const order = k => { const [s, u] = k.split('|'); const si = SUBJECTS.indexOf(s); return (si < 0 ? SUBJECTS.length : si) * 100 + Math.max(0, UNIT_LABELS.indexOf(`${s} · ${u}`)); };
 
 export function mountLibrary(root) {
   let items = [], list = [], page = 1, idx = -1, onlyMarks = false, subj = '', set = ''; const marks = readMarks(), answers = new Map();
@@ -66,7 +66,7 @@ export function mountLibrary(root) {
     const lm = listMode(); mc();
     l('sets').hidden = lm; l('list').hidden = !lm; l('filters').hidden = !lm; l('crumb').hidden = !(set || onlyMarks); l('chips').hidden = !!set;
     l('chips').innerHTML = `<button type="button" class="chip-b ${subj ? '' : 'on'}" data-s="">전체 <b>${items.length}</b></button>` +
-      SUBJECTS.map(s => `<button type="button" class="chip-b ${subj === s ? 'on' : ''}" data-s="${s}">${s}<b>${items.filter(p => p.subject === s).length}</b></button>`).join('');
+      [...SUBJECTS, ...new Set(items.map(p => p.subject).filter(s => s && !SUBJECTS.includes(s)))].map(s => `<button type="button" class="chip-b ${subj === s ? 'on' : ''}" data-s="${esc(s)}">${esc(s)}<b>${items.filter(p => p.subject === s).length}</b></button>`).join('');
     if (set || onlyMarks) { const f = items.find(p => kOf(p) === set); l('crumb').innerHTML = `<button type="button" class="ghost sm" data-l="back">${ic('arrow-left')}자료실</button><b>${set && f ? esc(f.unit ? f.subject + ' · ' + f.unit : f.subject) : '저장한 문제'}</b>`; }
     l('marks').classList.toggle('on', onlyMarks); l('marks').setAttribute('aria-pressed', onlyMarks);
     if (!lm) { home(); l('more').parentElement.hidden = true; return icons(); }
@@ -107,8 +107,8 @@ export function mountLibrary(root) {
     try {
       let a = answers.get(p.id);
       if (!a) { const r = await fetch('/api/library/answer?id=' + encodeURIComponent(p.id)), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || '오류 ' + r.status); a = j; answers.set(p.id, a); }
-      box.innerHTML = `<div class="ans-box"><div class="ans-line"><b>정답</b><span>${math(a.answer)}</span></div>${a.solution ? `<div class="sol"><b>풀이</b><div>${math(a.solution)}</div></div>
-        <p class="lbl note-ai">풀이는 선생님이 입력한 내용이에요. 이상한 부분이 있으면 선생님께 알려 주세요.</p>` : ''}</div>`;
+      box.innerHTML = `<div class="ans-box">${a.answer ? `<div class="ans-line"><b>정답</b><span>${math(a.answer)}</span></div>` : ''}${a.solution ? `<div class="sol"><b>풀이</b><div>${math(a.solution)}</div></div>
+        <p class="lbl note-ai">풀이는 선생님이 입력한 내용이에요. 이상한 부분이 있으면 선생님께 알려 주세요.</p>` : ''}${a.answer || a.solution ? '' : '<p class="lbl">선생님이 정답·풀이를 등록하지 않았어요.</p>'}</div>`;
       box.hidden = false; btn.innerHTML = `${ic('eye-off')}정답·풀이 숨기기`;
     } catch (e) { toast(e.message, 'err'); }
     btn.disabled = false; icons();

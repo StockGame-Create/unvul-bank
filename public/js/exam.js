@@ -8,7 +8,7 @@ let dlg, list = [];
 const KATEX = 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css';
 const plain = p => String(p.body || '').replace(/\$/g, '').replace(/\s+/g, ' ').slice(0, 46);
 const q = k => dlg.querySelector(`[data-x=${k}]`);
-const opt = () => ({ title: q('title').value.trim() || '문제지', sub: q('sub').value.trim(), pts: q('pts').checked, two: q('two').checked, key: q('key').checked, pics: q('pics').checked });
+const opt = () => ({ title: q('title').value.trim() || '문제지', sub: q('sub').value.trim(), pts: q('pts').checked, per: +q('per').value || 0, two: q('two').checked, src: q('src').checked, key: q('key').checked, pics: q('pics').checked });
 
 export function openExam(sel) {
   list = [...sel]; if (!dlg) build(); paint(); dlg.showModal();
@@ -21,7 +21,9 @@ function build() {
       <label>시험지 제목<input data-x="title" value="수학 영역 문제지"></label>
       <label>부제 <small>학교·학년·날짜 등</small><input data-x="sub" placeholder="예: 2학년 · ${today()}"></label>
       <label class="agree"><input type="checkbox" data-x="pts" checked> 배점 표시</label>
-      <label class="agree"><input type="checkbox" data-x="two" checked> 2단 배치 (인쇄 미리보기)</label>
+      <label class="agree"><input type="checkbox" data-x="two" checked> 2단 배치 (인쇄 미리보기 · 한글 파일)</label>
+      <label class="agree"><input type="checkbox" data-x="src"> 문항 출처 표시 (각 문항 위)</label>
+      <label>쪽당 문항 수 <small>한글 파일 · 문항 아래 여백</small><select data-x="per"><option value="0">자동 (여백 없음)</option><option value="2">한 쪽에 2문항</option><option value="4">한 쪽에 4문항</option></select></label>
       <label class="agree"><input type="checkbox" data-x="key"> 해설지도 함께 받기 (HWPX)</label>
       <label class="agree"><input type="checkbox" data-x="pics"> 그림도 한글에 넣기 <small>(실험 · 안 열리면 끄세요)</small></label>
       <div class="exsum" data-x="sum" role="status"></div>
@@ -51,7 +53,7 @@ function paint() {
   q('print').disabled = q('hwpx').disabled = !list.length; icons();
 }
 function preview() {
-  const o = opt(), body = list.map((p, i) => `<section class="q"><b class="n">${i + 1}.</b> ${probHTML(p, { pts: o.pts })}</section>`).join('');
+  const o = opt(), body = list.map((p, i) => `<section class="q">${o.src && p.source ? `<div style="font-size:11px;color:#555;margin-bottom:2px">${esc(p.source)}</div>` : ''}<b class="n">${i + 1}.</b> ${probHTML(p, { pts: o.pts })}</section>`).join('');
   const key = o.key ? `<h2 class="k">정답 및 풀이</h2>` + list.map((p, i) => `<p><b>${i + 1}.</b> ${esc(p.answer)}</p>`).join('') : '';
   const html = `<!doctype html><meta charset="utf-8"><title>${esc(o.title)}</title><link rel="stylesheet" href="${KATEX}">
 <style>@page{size:A4;margin:14mm}body{font:13.5px/1.85 "Batang","Noto Serif KR",serif;color:#000}${PCSS}
@@ -64,8 +66,8 @@ h1{text-align:center;margin:0;font-size:22px}.s{text-align:center;margin:4px 0 1
 async function exportIt() {
   const o = opt(), b = q('hwpx'); b.disabled = true;
   try {
-    dl(await buildHwpx(list.map(p => ({ ...p, points: o.pts ? p.points : null })), o.title, { pics: o.pics }), `${o.title}_${today()}.hwpx`);
-    if (o.key) { await new Promise(r => setTimeout(r, 500)); dl(await buildHwpx(list.map(p => ({ body: `정답 ${p.answer}${p.solution ? '\n' + p.solution : ''}` })), o.title + ' 해설'), `${o.title}_해설지_${today()}.hwpx`); }
+    dl(await buildHwpx(list.map(p => ({ ...p, points: o.pts ? p.points : null })), o.title, { pics: o.pics, cols: o.two ? 2 : 1, src: o.src, pts: o.pts, per: o.per }), `${o.title}_${today()}.hwpx`);
+    if (o.key) { await new Promise(r => setTimeout(r, 500)); dl(await buildHwpx(list.map(p => ({ body: `정답 ${p.answer}${p.solution ? '\n' + p.solution : ''}` })), o.title + ' 해설', { cols: o.two ? 2 : 1 }), `${o.title}_해설지_${today()}.hwpx`); }
     toast('한글 파일을 내려받았어요');
   } catch (e) { toast(e.message, 'err'); }
   b.disabled = false;

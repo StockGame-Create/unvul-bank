@@ -61,7 +61,9 @@ const roleOf = (env, email, u) => { const e = email.toLowerCase(); return e === 
 
 // ── 자료실: 승인된 선생님(관리자 포함)의 "필수 항목이 모두 채워진" 문항만 모음. 정답·풀이는 목록에 싣지 않음.
 const NOUNIT = new Set(['미적분Ⅱ', '기하', '기타']); // 단원이 없는 과목
-const done = p => p && !p.deleted && typeof p.subject === 'string' && p.subject && typeof p.unit === 'string' && (p.unit || NOUNIT.has(p.subject)) && p.difficulty &&
+const BASE = new Set(["공통수학1", "공통수학2", "대수", "미적분Ⅰ", "확률과 통계", "미적분Ⅱ", "기하", "기타"]); // 기본 과목. 그 밖의 과목은 선생님이 직접 추가한 것이라 단원이 없어도 돼요
+const unitOk = p => p.unit || NOUNIT.has(p.subject) || !BASE.has(p.subject);
+const done = p => p && !p.deleted && typeof p.subject === 'string' && p.subject && typeof p.unit === 'string' && unitOk(p) && p.difficulty &&
   Number.isInteger(p.year) && String(p.body || '').trim() && String(p.answer || '').trim();
 async function library(env, users) {
   if (Date.now() - LIB.at < 60000) return LIB;

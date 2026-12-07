@@ -4,7 +4,7 @@ import { ic, icons } from './icons.js';
 export const DIFFS = ['하', '중', '상', '최상'];
 
 // 비고 = 2028학년도 수능 기준 과목. 공통수학은 고1, 대수·미적분Ⅰ·확률과 통계는 고2·3.
-export const CUR = [
+export const DEFAULT_CUR = [
   { subject: '공통수학1', grade: '고1', units: [
     ['다항식', ['다항식의 연산', '항등식과 나머지 정리', '인수분해']],
     ['방정식과 부등식', ['복소수와 이차방정식', '이차방정식과 이차함수', '여러 가지 방정식과 부등식']],
@@ -26,17 +26,45 @@ export const CUR = [
     ['경우의 수', ['순열과 조합', '이항정리']],
     ['확률', ['확률의 개념과 활용', '조건부확률']],
     ['통계', ['확률분포', '통계적 추정']]] },
-  { subject: '미적분Ⅱ', grade: '고3', units: [] }, // 단원 없음: 선택 없이 넘어감
-  { subject: '기하', grade: '고3', units: [] },
+  { subject: '미적분Ⅱ', grade: '고3', units: [
+    ['수열의 극한', ['수열의 극한', '급수']],
+    ['미분법', ['여러 가지 함수의 미분', '여러 가지 미분법', '도함수의 활용']],
+    ['적분법', ['여러 가지 적분법', '정적분의 활용']]] },
+  { subject: '기하', grade: '고3', units: [
+    ['이차곡선', ['이차곡선', '이차곡선의 접선']],
+    ['공간도형과 공간좌표', ['공간도형', '공간좌표']],
+    ['벡터', ['벡터의 연산', '벡터의 성분과 내적', '도형의 방정식']]] },
   { subject: '기타', grade: '', units: [] },
 ];
-export const SUBJECTS = CUR.map(c => c.subject);
+// 선생님이 직접 고친 교육과정은 setCurriculum()으로 바꿔 끼워요. 아래 값들은 "라이브 바인딩"이라 import한 쪽에서도 바뀐 값이 보여요.
+export let CUR = DEFAULT_CUR, SUBJECTS, ALL_UNITS, UNIT_LABELS; // UNIT_LABELS: AI에게 넘기는 "과목 · 단원" 목록 (마지막은 어디에도 안 맞을 때)
+const curListeners = [];
+const derive = () => {
+  SUBJECTS = CUR.map(c => c.subject);
+  ALL_UNITS = [...new Set(CUR.flatMap(c => c.units.map(u => u[0])))];
+  UNIT_LABELS = [...CUR.flatMap(c => c.units.map(u => `${c.subject} · ${u[0]}`)), '기타'];
+};
+derive();
+// 저장된 교육과정을 검사·정리해요: 빈 이름·중복 이름은 버리고, ' · ' 는 라벨 구분자라 '·' 로 바꿔요.
+export const cleanCur = c => {
+  if (!Array.isArray(c) || !c.length) return null;
+  const nm = x => String(x ?? '').replace(/\s·\s/g, '·').trim(), seen = new Set(), out = [];
+  for (const s of c) {
+    const subject = nm(s?.subject); if (!subject || seen.has(subject)) continue; seen.add(subject);
+    const us = new Set(), units = [];
+    for (const u of Array.isArray(s.units) ? s.units : []) {
+      const n = nm(u?.[0]); if (!n || us.has(n)) continue; us.add(n);
+      units.push([n, [...new Set((Array.isArray(u[1]) ? u[1] : []).map(nm).filter(Boolean))]]);
+    }
+    out.push({ subject, grade: nm(s.grade), units });
+  }
+  return out.length ? out : null;
+};
+export function setCurriculum(c) { CUR = cleanCur(c) || DEFAULT_CUR; derive(); curListeners.forEach(f => f()); } // null이면 기본값으로 되돌려요
+export const onCurriculum = f => curListeners.push(f);
 export const gradeOf = s => CUR.find(c => c.subject === s)?.grade || '';
 export const unitsOf = s => (CUR.find(c => c.subject === s)?.units || []).map(u => u[0]);
 export const topicsOf = (s, u) => CUR.find(c => c.subject === s)?.units.find(x => x[0] === u)?.[1] || [];
-export const ALL_UNITS = [...new Set(CUR.flatMap(c => c.units.map(u => u[0])))];
-// AI에게 넘기는 단원 목록: "과목 · 단원" (마지막은 어디에도 안 맞을 때)
-export const UNIT_LABELS = [...CUR.flatMap(c => c.units.map(u => `${c.subject} · ${u[0]}`)), '기타'];
 export const parseLabel = l => {
   const [s, u] = String(l || '').split(' · ');
   return u && SUBJECTS.includes(s) && unitsOf(s).includes(u) ? { subject: s, unit: u } : null;
@@ -47,7 +75,7 @@ export const LEGACY = {
   '함수의 극한과 연속': ['미적분Ⅰ', '함수의 극한과 연속'], '미분': ['미적분Ⅰ', '미분'], '적분': ['미적분Ⅰ', '적분'],
 };
 
-// 필수 항목: 비고(과목)·단원·난이도·출제연도·본문·정답·풀이
+// 필수 항목: 비고(과목)·단원·난이도·출제연도·본문 (정답·풀이는 선택)
 export function missing(p) {
   const m = [], add = (key, label) => m.push({ key, label });
   if (!SUBJECTS.includes(p.subject)) add('subject', '비고(과목)');
@@ -55,8 +83,6 @@ export function missing(p) {
   if (!DIFFS.includes(p.difficulty)) add('difficulty', '난이도');
   if (!Number.isInteger(p.year) || p.year < 1990 || p.year > 2100) add('year', '출제연도');
   if (!String(p.body || '').trim()) add('body', '본문');
-  if (!String(p.answer || '').trim()) add('answer', '정답');
-  if (!String(p.solution || '').trim()) add('solution', '풀이');
   return m;
 }
 

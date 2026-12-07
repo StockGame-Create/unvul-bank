@@ -88,8 +88,8 @@ const cardHTML = (c, i) => `<div class="uc" data-i="${i}">
   <label>조건 박스 <small>(가)(나) 등 — 한글 파일에서 실제 상자(표)로 나가요</small><textarea data-k="box" rows="3"></textarea></label>
   <div class="chgrid"><span class="lbl">선지 ①~⑤</span><input data-k="c0" placeholder="①"><input data-k="c1" placeholder="②"><input data-k="c2" placeholder="③"><input data-k="c3" placeholder="④"><input data-k="c4" placeholder="⑤"></div>
   <div class="imgrow"><button type="button" class="sm" data-crop>${ic('crop')}원본에서 그림 자르기</button><button type="button" class="sm ghost danger" data-imgrm hidden>${ic('trash-2')}그림 빼기</button><img class="pimg" data-img alt="" hidden></div>
-  <div class="row2b"><label data-req="answer"><span class="req">정답</span><input data-k="answer"></label>
-    <label data-req="solution"><span class="req">풀이</span><textarea data-k="solution" rows="3"></textarea></label></div>
+  <div class="row2b"><label><span>정답 <small>선택</small></span><input data-k="answer"></label>
+    <label><span>풀이 <small>선택</small></span><textarea data-k="solution" rows="3"></textarea></label></div>
 </div>`;
 function render() {
   $('#upList').innerHTML = cards.map(cardHTML).join('');

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="js/theme.js"></script>
 <title>Unvul-Bank · 수학 문제를 모으고 시험지로</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
@@ -82,6 +83,14 @@ dialog h2{margin:0 0 14px;font-size:21px}
 .btn:disabled{opacity:.4;cursor:default;transform:none}
 @media(max-width:860px){.hero-in{grid-template-columns:1fr;padding-top:24px}.feat{grid-template-columns:1fr}.t.a,.t.b,.t.c,.t.d,.t.e,.t.f{grid-column:auto}.scan{flex-direction:column}}
 @media(prefers-reduced-motion:reduce){.curve{animation:none;stroke-dashoffset:0}html{scroll-behavior:auto}.btn{transition:none}}
+/* 라이트 모드 */
+:root[data-theme="light"]{--night:#f4f6ff;--night2:#fff;--grid:#cfd5fb;--cyan:#0a8fb0;--pink:#d92f86;--amber:#b87800;--violet:#5b4bff;--paper:#14173a;--mute:#5f658f;--glass:rgba(255,255,255,.72);--edge:rgba(20,23,58,.16)}
+:root[data-theme="light"] body{background:radial-gradient(1200px 700px at 78% -10%,#dfe3ff 0,transparent 60%),radial-gradient(900px 600px at -10% 40%,#f0ddff 0,transparent 55%),var(--night)}
+:root[data-theme="light"] .plane .ax{stroke:#8c96e8}
+:root[data-theme="light"] .step,:root[data-theme="light"] .scan div{background:rgba(255,255,255,.85)}
+:root[data-theme="light"] .scan i{background:#cfd5fb}
+:root[data-theme="light"] .scan i:nth-child(3){background:var(--cyan)}
+:root[data-theme="light"] dialog::backdrop{background:rgba(20,23,58,.35)}
 </style>
 </head>
 <body>

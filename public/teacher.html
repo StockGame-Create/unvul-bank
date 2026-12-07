@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="js/theme.js"></script>
 <title>unvul-bank · 선생님</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
@@ -48,7 +49,7 @@
     <div class="stat"><span class="ico ok"><i data-lucide="circle-check"></i></span><div><b id="stOk">0</b><span>완성 (자료실 공개)</span></div></div>
     <div class="stat"><span class="ico warn"><i data-lucide="triangle-alert"></i></span><div><b id="stTodo">0</b><span>보완 필요</span></div></div>
   </div>
-  <p class="hint"><i data-lucide="info"></i>비고(과목)·단원·난이도·출제연도·본문·정답·풀이가 모두 채워진 문항만 학생 자료실에 공개돼요.</p>
+  <p class="hint"><i data-lucide="info"></i>비고(과목)·단원·난이도·출제연도·본문이 채워진 문항은 학생 자료실에 공개돼요. 정답·풀이는 선택이에요.</p>
   <div class="chips" id="subjChips" aria-label="과목별 보기"></div>
 
   <div class="layout">
@@ -121,12 +122,12 @@
       <input id="eImgFile" type="file" accept="image/*" hidden><img id="eImgPv" class="pimg" alt="" hidden></div>
     <div id="chWrap" class="chgrid"><span class="lbl">선지 ①~⑤ <small>수식은 $…$</small></span>
       <input id="eCh0" placeholder="①"><input id="eCh1" placeholder="②"><input id="eCh2" placeholder="③"><input id="eCh3" placeholder="④"><input id="eCh4" placeholder="⑤"></div>
-    <div class="sec-h"><i data-lucide="lightbulb"></i>정답 · 풀이 <small class="lbl">정답·풀이 모두 필수</small>
+    <div class="sec-h"><i data-lucide="lightbulb"></i>정답 · 풀이 <small class="lbl">선택</small>
       <span class="sp"></span><button type="button" id="btnAI" class="sm"><i data-lucide="sparkles"></i>AI로 채우기</button></div>
     <div id="aiMsg" class="lbl" role="status"></div>
-    <label data-req="answer"><span class="req">정답</span><input id="eAns" placeholder="예: ③ / 24 / $\frac{1}{2}$"></label>
+    <label><span>정답 <small>선택</small></span><input id="eAns" placeholder="예: ③ / 24 / $\frac{1}{2}$"></label>
     <div class="split" style="margin-top:10px">
-      <label data-req="solution"><span class="req">풀이</span><textarea id="eSol" rows="7" placeholder="핵심 풀이 과정을 적어 주세요"></textarea></label>
+      <label><span>풀이 <small>선택</small></span><textarea id="eSol" rows="7" placeholder="핵심 풀이 과정을 적어 주세요"></textarea></label>
       <div><span class="lbl">풀이 미리보기</span><div id="pvSol" class="preview"></div></div>
     </div>
     <details><summary>한컴 수식 변환 결과 (본문)</summary><pre id="hncOut"></pre></details>

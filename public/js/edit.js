@@ -1,4 +1,4 @@
-// 문항 입력/수정 창. 비고(과목)·단원·난이도·출제연도·본문·정답·풀이는 모두 필수.
+// 문항 입력/수정 창. 비고(과목)·단원·난이도·출제연도·본문은 필수, 정답·풀이는 선택.
 import { $, esc, math, fillSel, SUBJECTS, DIFFS, unitsOf, topicsOf, gradeOf, UNIT_LABELS, parseLabel, missing, fixMath, api, toast } from './util.js';
 import { ic, icons } from './icons.js';
 import { latexToHnc } from './latex2hnc.js';
@@ -9,14 +9,18 @@ const TOOLS = [['분수', '\\frac{}{}'], ['√', '\\sqrt{}'], ['n제곱근', '\\
   ['sin', '\\sin '], ['cos', '\\cos '], ['π', '\\pi '], ['θ', '\\theta '], ['≤', '\\le '], ['≥', '\\ge '], ['±', '\\pm '], ['·', '\\cdot '], ['∞', '\\infty '], ['경우', '\\begin{cases} a & (x>0) \\\\ b & (x\\le 0) \\end{cases}']];
 const val = id => $('#' + id).value.trim();
 const unitSel = (s, v) => { const u = unitsOf(s); fillSel($('#eUnit'), u, !s ? '과목을 먼저 고르세요' : u.length ? '단원 선택' : '단원 없음 · 건너뛰기', v); $('#eUnit').disabled = !!s && !u.length; };
-// 단원이 없는 과목(미적분Ⅱ·기하·기타)은 소단원도 고를 수 없게 잠가요
+// 단원이 없는 과목(기타)은 소단원도 고를 수 없게 잠가요
 const topicSel = (s, u, v) => { const none = !!s && !unitsOf(s).length; fillSel($('#eTopic'), topicsOf(s, u), none ? '소단원 없음' : '선택 안 함', v); $('#eTopic').disabled = none; };
 let target = 'eBody'; // 도구 모음이 입력할 칸(본문 또는 풀이)
 
+// 과목 목록은 선생님이 교육과정을 고칠 수 있어서, 창을 열 때마다 다시 채워요
+function subjOpts(v = '') {
+  fillSel($('#eSubject'), SUBJECTS.map(s => s), '비고 선택', v);
+  [...$('#eSubject').options].forEach(o => { if (o.value) o.textContent = gradeOf(o.value) ? `${o.value} (${gradeOf(o.value)})` : o.value; });
+}
 export function initEdit(handlers) {
   cb = handlers;
-  fillSel($('#eSubject'), SUBJECTS.map(s => s), '비고 선택');
-  [...$('#eSubject').options].forEach(o => { if (o.value) o.textContent = `${o.value} (${gradeOf(o.value)})`; });
+  subjOpts();
   fillSel($('#eDiff'), DIFFS, '난이도 선택'); fillSel($('#eUnit'), [], '과목을 먼저 고르세요'); fillSel($('#eTopic'), [], '선택 안 함');
   $('#tools').innerHTML = TOOLS.map(([l], i) => `<button type="button" data-i="${i}">${l}</button>`).join('') + `<button type="button" data-wrap>${ic('braces')}$ $ 감싸기</button>`;
   $('#eBody').addEventListener('focus', () => target = 'eBody'); $('#eSol').addEventListener('focus', () => target = 'eSol');
@@ -95,7 +99,7 @@ export function openEditor(p) {
   cur = p || null; tried = false; target = 'eBody';
   $('#dlgTitle').innerHTML = `${ic(p ? 'pencil' : 'plus')}${p ? '문항 수정' : '새 문항'} <small>* 표시는 필수</small>`;
   const sub = p?.subject || '';
-  $('#eSubject').value = SUBJECTS.includes(sub) ? sub : '';
+  subjOpts(SUBJECTS.includes(sub) ? sub : '');
   unitSel(sub, p?.unit);
   topicSel(sub, p?.unit, p?.topic || guessTopic(sub, p?.unit, (p?.body || '') + ' ' + (p?.box || '')));
   $('#eDiff').value = DIFFS.includes(p?.difficulty) ? p.difficulty : '';

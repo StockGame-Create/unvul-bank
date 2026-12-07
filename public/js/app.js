@@ -1,6 +1,8 @@
 // 선생님 화면: 내 문항 / 자료실
 import * as store from './store.js';
-import { initView, setItems, getSelected, clearSel } from './view.js';
+import { initView, setItems, getSelected, clearSel, refreshFilters, getSel, setSel } from './view.js';
+import { openCurriculum } from './curriculum.js';
+import { initDrag } from './drag.js';
 import { initEdit, openEditor } from './edit.js';
 import { initUpload, openUpload } from './upload.js';
 import { mountLibrary } from './library.js';
@@ -9,10 +11,26 @@ import { openExam } from './exam.js';
 import { drawStats } from './stats.js';
 import { SAMPLES } from './samples.js';
 import { guessTopic } from './topic.js';
-import { $, toast, dl, today, esc } from './util.js';
+import { $, toast, dl, today, esc, setCurriculum } from './util.js';
 import { ic, icons } from './icons.js';
 
 const refresh = async () => setItems(await store.list());
+// 선생님이 고친 교육과정(과목·단원)을 저장소에서 읽어 적용해요
+const applyCur = async () => { try { setCurriculum(await store.loadCur()); } catch {} };
+// 한글 내보내기 옵션 (단 수 · 출처 표시)은 이 기기에 기억해요
+const HW = (() => { try { return { cols: 1, src: false, pts: true, per: 0, ...JSON.parse(localStorage.getItem('ub_hw') || '{}') }; } catch { return { cols: 1, src: false, pts: true, per: 0 }; } })();
+const saveHW = () => { try { localStorage.setItem('ub_hw', JSON.stringify(HW)); } catch {} };
+function mountHwOpts() {
+  const b = $('#xExport'); if (!b || $('#hwCols')) return;
+  const w = Object.assign(document.createElement('span'), { className: 'hw-opts' });
+  w.style.cssText = 'display:inline-flex;gap:10px;align-items:center;margin-right:8px;font-size:13px';
+  w.innerHTML = `<label>한글 <select id="hwCols"><option value="1">1단</option><option value="2">2단</option></select></label><label><select id="hwPer"><option value="0">쪽당 자동</option><option value="2">쪽당 2문항</option><option value="4">쪽당 4문항</option></select></label><label><input type="checkbox" id="hwPts"> 배점 표시</label><label><input type="checkbox" id="hwSrc"> 출처 표시</label>`;
+  b.before(w); $('#hwCols').value = String(HW.cols); $('#hwSrc').checked = !!HW.src; $('#hwPts').checked = HW.pts !== false; $('#hwPer').value = String(HW.per || 0);
+  $('#hwCols').onchange = () => { HW.cols = +$('#hwCols').value === 2 ? 2 : 1; saveHW(); };
+  $('#hwSrc').onchange = () => { HW.src = $('#hwSrc').checked; saveHW(); };
+  $('#hwPts').onchange = () => { HW.pts = $('#hwPts').checked; saveHW(); };
+  $('#hwPer').onchange = () => { HW.per = +$('#hwPer').value || 0; saveHW(); };
+}
 let libMounted = false;
 
 function tab(name) {
@@ -32,8 +50,8 @@ async function exportHwpx() {
   const sel = getSelected(); if (!sel.length) return;
   const b = $('#xExport'); b.disabled = true;
   try {
-    const d = today(); dl(await buildHwpx(sel), `unvul-bank_문제지_${d}.hwpx`);
-    if ($('#xKey').checked) { await new Promise(r => setTimeout(r, 500)); dl(await buildHwpx(sel.map(p => ({ body: `정답 ${p.answer}${p.solution ? '\n' + p.solution : ''}` }))), `unvul-bank_해설지_${d}.hwpx`); }
+    const d = today(); dl(await buildHwpx(sel, '', { cols: HW.cols, src: HW.src, pts: HW.pts, per: HW.per }), `unvul-bank_문제지_${d}.hwpx`);
+    if ($('#xKey').checked) { await new Promise(r => setTimeout(r, 500)); dl(await buildHwpx(sel.map(p => ({ body: `정답 ${p.answer}${p.solution ? '\n' + p.solution : ''}` })), '', { cols: HW.cols }), `unvul-bank_해설지_${d}.hwpx`); }
     toast('한글 파일을 내려받았어요');
   } catch (e) { alert('한글 파일을 만들지 못했어요: ' + e.message); }
   b.disabled = false;
@@ -46,10 +64,11 @@ async function main() {
   if (me && me.role === 'student') return location.replace('/');
   if (me) { $('#who').textContent = me.name; $('#goAdmin').hidden = me.role !== 'admin'; }
 
-  initView({ onEdit: openEditor, onSelect: n => { $('#selCount').textContent = n; $('#xbar').hidden = !n; } });
+  const reload = async () => { await applyCur(); refreshFilters(); await refresh(); };
+  initView({ onCurriculum: () => openCurriculum(reload), onEdit: openEditor, onSelect: n => { $('#selCount').textContent = n; $('#xbar').hidden = !n; } });
   initEdit({ onSave: async p => { await store.put(p); await refresh(); }, onDelete: async id => { await store.del(id); await refresh(); } });
   initUpload({ onSaved: refresh });
-  store.onStatus(chip); store.onSynced(refresh);
+  store.onStatus(chip); store.onSynced(reload);
 
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => tab(t.dataset.tab));
   $('#btnNew').onclick = () => openEditor(null); $('#btnUpload').onclick = openUpload;
@@ -60,10 +79,12 @@ async function main() {
     await store.putMany(todo); await refresh(); toast(`${todo.length}문항의 소단원을 채웠어요`);
   };
   $('#btnSample').onclick = async () => { await store.putMany(SAMPLES); await refresh(); toast(`예시문항 ${SAMPLES.length}개를 넣었어요`); }; $('#xClear').onclick = clearSel;
-  $('#xDel').onclick = async () => {
+  const delSel = async () => {
     const s = getSelected(); if (!s.length || !confirm(`선택한 ${s.length}문항을 삭제할까요?`)) return;
     await store.delMany(s.map(p => p.id)); clearSel(); await refresh(); toast(`${s.length}문항을 삭제했어요`, 'info');
   };
+  $('#xDel').onclick = delSel; mountHwOpts();
+  initDrag({ getSel, setSel, onExam: () => openExam(getSelected()), onHwpx: exportHwpx, onDelete: delSel });
   $('#btnBackup').onclick = async () => { dl(new Blob([JSON.stringify(await store.list(), null, 1)], { type: 'application/json' }), `unvul-bank_백업_${today()}.json`); toast('백업 파일을 내려받았어요'); };
   $('#btnRestore').onclick = () => $('#bkFile').click();
   $('#bkFile').onchange = async e => {
@@ -77,6 +98,6 @@ async function main() {
     if (e.key === 'n') { e.preventDefault(); openEditor(null); } else if (e.key === 'u') { e.preventDefault(); openUpload(); }
     else if (e.key === '/') { e.preventDefault(); tab('mine'); $('#fQ').focus(); }
   });
-  await store.init(me?.sub); await refresh(); store.start(); tab(['lib', 'stat'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mine'); icons();
+  await store.init(me?.sub); await applyCur(); refreshFilters(); await refresh(); store.start(); tab(['lib', 'stat'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mine'); icons();
 }
 main();
