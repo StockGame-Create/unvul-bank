@@ -22,6 +22,13 @@ header.bar .brandrow{padding:4px 6px 18px;gap:8px}header.bar .brandrow .brand{pa
 header.bar .bar-r .me-row button{width:auto;flex:1}
 .me-av{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;overflow:hidden;flex:none;background:var(--sel,rgba(139,107,255,.2));color:var(--accent,#8b6bff);font-weight:800;font-size:15px;border:1px solid var(--edge,var(--line,rgba(128,128,160,.4)))}
 .me-av img{width:100%;height:100%;object-fit:cover;display:block}
+.me-card{display:none;align-items:center;gap:12px;padding:12px;border-radius:16px;background:var(--sel,rgba(128,128,255,.12));border:1px solid var(--edge,var(--line,rgba(128,128,160,.3)))}
+.me-av.big{width:56px;height:56px;font-size:22px}
+.me-info{min-width:0;display:grid;gap:1px;text-align:left}
+.me-info b{font-size:15px;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;color:var(--ink,inherit)}
+.me-info span{font-size:12px;color:var(--mute,#8890c0);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.me-info em{font-style:normal;font-size:11px;font-weight:700;color:var(--accent,#8b6bff)}
+@media(min-width:861px){header.bar .me-card{display:flex}header.bar .me-row .me-av{display:none}header.bar .bar-r #who{display:none}}
 @media(max-width:860px){header.bar .brandrow{padding:0}}`;
   const S = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
   const SUN = `<svg ${S}><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.93 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
@@ -36,16 +43,29 @@ header.bar .bar-r .me-row button{width:auto;flex:1}
     b.onclick = () => { const t = root.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(KEY, t); } catch {} apply(t); };
     row.append(b); apply(root.dataset.theme);
   }
-  async function mountMe() { // 로그인한 구글 계정의 프로필 사진 (없으면 이름 첫 글자)
+  const ROLE = { admin: '관리자', teacher: '선생님', student: '학생' };
+  async function mountMe() { // 로그인한 구글 계정: 사이드바에는 큰 프로필 카드, 좁은 화면·첫 화면에는 작은 동그라미
     let me; try { const r = await fetch('/api/me'); if (!r.ok) return; me = await r.json(); } catch { return; }
     const host = document.querySelector('.bar-r, .nav .r'); if (!host || host.querySelector('.me-av')) return;
-    const av = document.createElement('span'); av.className = 'me-av'; av.title = [me.name, me.email].filter(Boolean).join(' · ');
-    const letter = () => { av.textContent = (me.name || me.email || '?').trim()[0]?.toUpperCase() || '?'; };
-    if (/^https:\/\//.test(me.picture || '')) {
-      const im = document.createElement('img'); im.alt = ''; im.referrerPolicy = 'no-referrer'; im.src = me.picture; im.onerror = () => { im.remove(); letter(); }; av.append(im);
-    } else letter();
-    const out = host.querySelector('#btnOut');
+    const avatar = () => {
+      const av = document.createElement('span'); av.className = 'me-av'; av.title = [me.name, me.email].filter(Boolean).join(' · ');
+      const letter = () => { av.textContent = (me.name || me.email || '?').trim()[0]?.toUpperCase() || '?'; };
+      if (/^https:\/\//.test(me.picture || '')) {
+        const im = document.createElement('img'); im.alt = ''; im.referrerPolicy = 'no-referrer'; im.src = me.picture; im.onerror = () => { im.remove(); letter(); }; av.append(im);
+      } else letter();
+      return av;
+    };
+    const av = avatar(), out = host.querySelector('#btnOut');
     if (out) { const row = document.createElement('div'); row.className = 'me-row'; out.before(row); row.append(out, av); } else host.append(av);
+    if (host.matches('.bar-r')) { // 사이드바용 큰 프로필 카드
+      const big = avatar(); big.classList.add('big');
+      const info = document.createElement('div'); info.className = 'me-info';
+      const n = document.createElement('b'), e = document.createElement('span'), r = document.createElement('em');
+      n.textContent = me.name || me.email || ''; e.textContent = me.email || ''; r.textContent = me.super ? '최고 관리자' : ROLE[me.role] || '';
+      info.append(n, e, r);
+      const card = document.createElement('div'); card.className = 'me-card'; card.append(big, info);
+      const who = host.querySelector('#who'); who ? who.before(card) : host.prepend(card);
+    }
   }
   const init = () => { document.head.append(Object.assign(document.createElement('style'), { textContent: CSS })); mountToggle(); mountMe(); };
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', init) : init();
