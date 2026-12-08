@@ -21,6 +21,7 @@
   <nav class="tabs" role="tablist" aria-label="화면 선택">
     <button class="tab on" data-tab="mine" role="tab"><i data-lucide="layers"></i>내 문항</button>
     <button class="tab" data-tab="lib" role="tab"><i data-lucide="library"></i>자료실</button>
+    <button class="tab" data-tab="exam" role="tab"><i data-lucide="landmark"></i>평가원·교육청</button>
     <button class="tab" data-tab="stat" role="tab"><i data-lucide="chart-column"></i>통계</button>
   </nav>
   <div class="bar-r">
@@ -76,6 +77,7 @@
 </section>
 
 <section id="paneLib" hidden><div id="libRoot"></div></section>
+<section id="paneExam" hidden><div id="examRoot"></div></section>
 <section id="paneStat" hidden><div id="statRoot"></div></section>
 </main>
 
@@ -142,7 +144,7 @@
 </dialog>
 
 <dialog id="upDlg" class="up">
-  <h2><i data-lucide="sparkles"></i>문제 업로드 <small>사진·PDF·한글(HWPX)을 올리면 문항을 읽어 와요</small></h2>
+  <h2><i data-lucide="sparkles"></i>문제 업로드 <span id="upTarget" class="tag" hidden></span> <small>사진·PDF·한글(HWPX)을 올리면 문항을 읽어 와요</small></h2>
   <div id="drop" class="drop" tabindex="0" role="button" aria-label="파일 올리기">
     <i data-lucide="image-up"></i>
     <b>이미지·PDF·한글(HWPX·HML)을 끌어다 놓거나, 눌러서 고르거나, 붙여넣기(Ctrl+V)</b>

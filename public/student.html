@@ -17,7 +17,7 @@
 <body>
 <header class="bar">
   <a class="brand" href="/"><span class="logo"><i data-lucide="sigma"></i></span>unvul-bank</a>
-  <nav class="tabs"><span class="tab on"><i data-lucide="library"></i>자료실</span></nav>
+  <nav class="tabs" role="tablist" aria-label="화면 선택"><button class="tab on" data-tab="lib" role="tab"><i data-lucide="library"></i>자료실</button><button class="tab" data-tab="exam" role="tab"><i data-lucide="landmark"></i>평가원·교육청</button></nav>
   <div class="bar-r">
     <span id="who"></span>
     <a id="goTeacher" class="btn sm" href="/teacher.html" hidden><i data-lucide="layout-dashboard"></i>선생님 화면</a>
@@ -27,6 +27,7 @@
 <main>
   <p class="hint"><i data-lucide="key-round"></i>문항을 열고 직접 풀어 본 뒤 <b>정답·풀이 확인</b> 버튼을 누르면 정답과 풀이가 보여요.</p>
   <div id="libRoot"></div>
+  <div id="examRoot" hidden></div>
 </main>
 <script type="module" src="js/student.js"></script>
 </body>

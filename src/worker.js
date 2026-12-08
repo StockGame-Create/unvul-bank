@@ -89,6 +89,37 @@ async function library(env, users) {
   LIB = { at: Date.now(), items, ans }; return LIB;
 }
 
+// ── 평가원·교육청 자료: 관리자만 올리고·고치고·지워요. 열람은 로그인한 누구나. 정답·풀이는 학생이 "확인"을 누를 때만 따로 내려보내요.
+const XNAME = 'exams', DIFF = ['하', '중', '상', '최상'];
+let XL = { at: 0, items: [], ans: new Map() };
+const str = (v, n) => String(v ?? '').slice(0, n);
+const intIn = (v, a, b) => Number.isInteger(v) && v >= a && v <= b ? v : null;
+const normB = s => String(s || '').replace(/[\s$]/g, '');
+function cleanX(p) { // 관리자가 보낸 문항을 검사·정리 (필수: 과목·난이도·출제연도·본문)
+  if (!p || typeof p !== 'object') return null;
+  const body = str(p.body, 8000).trim(), subject = str(p.subject, 40).trim(), year = intIn(p.year, 1990, 2100), difficulty = DIFF.includes(p.difficulty) ? p.difficulty : '';
+  if (!body || !subject || !year || !difficulty) return null;
+  return { id: crypto.randomUUID(), subject, unit: str(p.unit, 40), topic: str(p.topic, 40), difficulty, year, source: str(p.source, 120).trim(), number: intIn(p.number, 1, 999),
+    type: p.type === '단답형' ? '단답형' : '객관식', points: intIn(p.points, 1, 20), body, box: str(p.box, 4000), choices: Array.isArray(p.choices) ? p.choices.slice(0, 5).map(c => str(c, 500)) : [],
+    image: /^data:image\/(jpeg|png|webp);base64,/.test(p.image || '') && p.image.length < 600000 ? p.image : '', answer: str(p.answer, 500).trim(), solution: str(p.solution, 8000), updatedAt: Date.now() };
+}
+async function examLib(env) {
+  if (Date.now() - XL.at < 60000) return XL;
+  const c = await load(env, XNAME), list = Array.isArray(c.data) ? c.data : [], items = [], ans = new Map();
+  for (const p of list) {
+    items.push({ id: p.id, subject: p.subject, unit: p.unit || '', topic: p.topic || '', difficulty: p.difficulty, year: p.year, source: p.source || '', type: p.type, points: p.points ?? null, body: p.body, box: p.box || '',
+      choices: p.choices || [], image: p.image || '', number: p.number ?? null, by: '', t: p.updatedAt || 0 });
+    ans.set(p.id, { answer: p.answer || '', solution: p.solution || '' });
+  }
+  items.sort((a, b) => b.year - a.year || a.source.localeCompare(b.source) || (a.number || 0) - (b.number || 0));
+  XL = { at: Date.now(), items, ans }; return XL;
+}
+async function mutateX(env, fn) { // fn(list) → { list, info, skip? }  (skip이면 저장하지 않아요)
+  const c = await load(env, XNAME), r = fn(Array.isArray(c.data) ? c.data : []);
+  if (!r.skip) { if (r.list.length > 20000) throw new Error('문항이 너무 많아요'); await save(env, XNAME, c, r.list); XL.at = 0; }
+  return r.info;
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname;
@@ -161,6 +192,40 @@ export default {
           await mutateUsers(env, u => { u[sub].status = status; u[sub].decidedAt = Date.now(); });
           return J({ ok: true });
         }
+      }
+      if (p.startsWith('/api/exam/')) { // 평가원·교육청: 열람은 누구나, 올리기·고치기·지우기는 관리자만
+        const act = p.slice(10);
+        if (act === 'list' && req.method === 'GET') return J({ items: (await examLib(env)).items });
+        if (act === 'answer' && req.method === 'GET') { const x = (await examLib(env)).ans.get(url.searchParams.get('id') || ''); return x ? J(x) : J({ error: '문항을 찾을 수 없어요' }, 404); }
+        if (role !== 'admin') return J({ error: 'forbidden' }, 403);
+        if (req.method !== 'POST') return J({ error: 'method' }, 405);
+        const b = await req.json().catch(() => ({}));
+        if (act === 'add') {
+          const inc = Array.isArray(b.problems) ? b.problems : []; if (!inc.length || inc.length > 60) return J({ error: '한 번에 1~60문항까지 올릴 수 있어요' }, 400);
+          return J(await mutateX(env, list => {
+            const seen = new Set(list.map(q => (q.source || '') + '|' + normB(q.body))); let added = 0, skipped = 0, invalid = 0;
+            for (const raw of inc) { const q = cleanX(raw); if (!q) { invalid++; continue; } const k = q.source + '|' + normB(q.body); if (seen.has(k)) { skipped++; continue; } seen.add(k); list.push(q); added++; }
+            return { list, info: { added, skipped, invalid }, skip: !added };
+          }));
+        }
+        if (act === 'patch') {
+          const id = String(b.id || ''), info = await mutateX(env, list => {
+            const q = list.find(x => x.id === id); if (!q) return { list, info: { ok: false }, skip: true };
+            if (typeof b.subject === 'string' && b.subject.trim()) q.subject = str(b.subject, 40).trim();
+            if (typeof b.unit === 'string') q.unit = str(b.unit, 40); if (typeof b.topic === 'string') q.topic = str(b.topic, 40);
+            if (DIFF.includes(b.difficulty)) q.difficulty = b.difficulty; if (intIn(b.year, 1990, 2100)) q.year = b.year;
+            if (typeof b.source === 'string') q.source = str(b.source, 120).trim();
+            if (typeof b.answer === 'string') q.answer = str(b.answer, 500).trim(); if (typeof b.solution === 'string') q.solution = str(b.solution, 8000);
+            q.updatedAt = Date.now(); return { list, info: { ok: true } };
+          });
+          return info.ok ? J({ ok: true }) : J({ error: '문항을 찾을 수 없어요' }, 404);
+        }
+        if (act === 'delete') {
+          const ids = new Set(Array.isArray(b.ids) ? b.ids.map(String) : []), src = typeof b.source === 'string' ? b.source : null;
+          if (!ids.size && src === null) return J({ error: 'bad request' }, 400);
+          return J(await mutateX(env, list => { const keep = list.filter(q => !(ids.has(q.id) || (src !== null && (q.source || '') === src))); return { list: keep, info: { removed: list.length - keep.length }, skip: keep.length === list.length }; }));
+        }
+        return J({ error: 'not found' }, 404);
       }
       // 자료실: 로그인한 누구나 열람. 정답·풀이는 학생이 "확인" 버튼을 눌렀을 때만 따로 내려보냄.
       if (p === '/api/library' && req.method === 'GET') return J({ items: (await library(env, users)).items });

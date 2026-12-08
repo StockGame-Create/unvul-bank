@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { guessTopic } from './topic.js';
 import { readHwpx } from './hwpx-read.js';
 import { readHml } from './hml-read.js';
-let cards = [], cb = {}, busy = false, existing = new Set(), srcs = [], crop = null, cdlg = null;
+let cards = [], cb = {}, busy = false, existing = new Set(), srcs = [], crop = null, cdlg = null, target = 'mine'; // target: 'mine' = 내 문항, 'exam' = 평가원·교육청(관리자)
 const norm = s => String(s || '').replace(/[\s$]/g, '');
 const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
 async function shrink(file) { // 사진은 긴 변 2200px로 줄여 올려요 (전송 시간·한도 절약)
@@ -39,8 +39,10 @@ export function initUpload(handlers) {
     else if (e.target.closest('[data-imgrm]')) { cards[i].p.image = ''; render(); }
   });
 }
-export async function openUpload() {
-  existing = new Set((await store.list()).map(p => norm(p.body)));
+export async function openUpload(opt) {
+  target = opt?.exam === true ? 'exam' : 'mine';
+  existing = new Set(target === 'exam' ? ((await api('/api/exam/list').catch(() => ({ items: [] }))).items || []).map(p => norm(p.body)) : (await store.list()).map(p => norm(p.body)));
+  const tg = $('#upTarget'); if (tg) { tg.hidden = target !== 'exam'; tg.textContent = '→ 평가원·교육청 (관리자)'; }
   cards = []; srcs = []; bulkFill(); render(); log(''); $('#upAgree').checked = false; $('#upDlg').showModal();
 }
 
@@ -155,9 +157,14 @@ async function save() {
   const ok = cards.filter(c => c.want && !missing(eff(c)).length); if (!ok.length) return;
   $('#upSave').disabled = true;
   try {
-    await store.putMany(ok.map(eff)); cb.onSaved?.();
+    let skipped = 0;
+    if (target === 'exam') { // 평가원·교육청: 40문항씩 나눠 보내요 (그림이 있어 한 번에 보내면 커요)
+      const all = ok.map(eff);
+      for (let i = 0; i < all.length; i += 40) skipped += (await api('/api/exam/add', { method: 'POST', body: { problems: all.slice(i, i + 40) } })).skipped || 0;
+      cb.onExamSaved?.();
+    } else { await store.putMany(ok.map(eff)); cb.onSaved?.(); }
     cards = cards.filter(c => !ok.includes(c)); render();
-    toast(`${ok.length}문항을 저장했어요`);
+    toast(`${ok.length - skipped}문항을 저장했어요${skipped ? ` (이미 있는 ${skipped}문항은 건너뛰었어요)` : ''}`);
     if (!cards.length) { $('#upDlg').close(); } else log(`${ok.length}문항을 저장했어요. 남은 문항을 확인하세요.`);
   } catch (e) { log(e.message, true); paintAll(); }
 }

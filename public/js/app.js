@@ -31,13 +31,14 @@ function mountHwOpts() {
   $('#hwPts').onchange = () => { HW.pts = $('#hwPts').checked; saveHW(); };
   $('#hwPer').onchange = () => { HW.per = +$('#hwPer').value || 0; saveHW(); };
 }
-let libMounted = false;
+let libMounted = false, examLib = null, isAdmin = false;
 
 function tab(name) {
   document.querySelectorAll('.tab').forEach(t => { const on = t.dataset.tab === name; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
-  $('#paneMine').hidden = name !== 'mine'; $('#paneLib').hidden = name !== 'lib'; $('#paneStat').hidden = name !== 'stat';
+  $('#paneMine').hidden = name !== 'mine'; $('#paneLib').hidden = name !== 'lib'; $('#paneStat').hidden = name !== 'stat'; $('#paneExam').hidden = name !== 'exam';
   if (name === 'stat') store.list().then(drawStats);
   if (name === 'lib' && !libMounted) { libMounted = true; mountLibrary($('#libRoot')); }
+  if (name === 'exam' && !examLib) examLib = mountLibrary($('#examRoot'), { exam: true, api: '/api/exam', title: '평가원·교육청', admin: isAdmin, onUpload: () => openUpload({ exam: true }) });
   history.replaceState(null, '', name !== 'mine' ? '#' + name : location.pathname);
 }
 const CHIP = { idle: ['', ''], pending: ['loader-circle', '저장 중', 'busy spin'], saving: ['loader-circle', '저장 중', 'busy spin'], saved: ['cloud-check', '저장됨', 'ok'],
@@ -63,11 +64,12 @@ async function main() {
   const me = r?.ok ? await r.json() : null;
   if (me && me.role === 'student') return location.replace('/');
   if (me) { $('#who').textContent = me.name; $('#goAdmin').hidden = me.role !== 'admin'; }
+  isAdmin = me?.role === 'admin';
 
   const reload = async () => { await applyCur(); refreshFilters(); await refresh(); };
   initView({ onCurriculum: () => openCurriculum(reload), onEdit: openEditor, onSelect: n => { $('#selCount').textContent = n; $('#xbar').hidden = !n; } });
   initEdit({ onSave: async p => { await store.put(p); await refresh(); }, onDelete: async id => { await store.del(id); await refresh(); } });
-  initUpload({ onSaved: refresh });
+  initUpload({ onSaved: refresh, onExamSaved: () => examLib?.reload() });
   store.onStatus(chip); store.onSynced(reload);
 
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => tab(t.dataset.tab));
@@ -98,6 +100,6 @@ async function main() {
     if (e.key === 'n') { e.preventDefault(); openEditor(null); } else if (e.key === 'u') { e.preventDefault(); openUpload(); }
     else if (e.key === '/') { e.preventDefault(); tab('mine'); $('#fQ').focus(); }
   });
-  await store.init(me?.sub); await applyCur(); refreshFilters(); await refresh(); store.start(); tab(['lib', 'stat'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mine'); icons();
+  await store.init(me?.sub); await applyCur(); refreshFilters(); await refresh(); store.start(); tab(['lib', 'exam', 'stat'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mine'); icons();
 }
 main();
