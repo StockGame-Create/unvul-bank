@@ -4,6 +4,7 @@ import { ic, icons } from './icons.js';
 import * as store from './store.js';
 import { guessTopic } from './topic.js';
 import { readHwpx } from './hwpx-read.js';
+import { readHml } from './hml-read.js';
 let cards = [], cb = {}, busy = false, existing = new Set(), srcs = [], crop = null, cdlg = null;
 const norm = s => String(s || '').replace(/[\s$]/g, '');
 const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
@@ -28,6 +29,7 @@ export function initUpload(handlers) {
   $('#upClose').onclick = () => $('#upDlg').close();
   ['upSrc', 'upYear', 'upAgree'].forEach(id => $('#' + id).addEventListener('input', paintAll));
   $('#upSave').onclick = save; $('#upAi').onclick = aiFill;
+  mountBulk();
   const list = $('#upList');
   list.addEventListener('input', onEdit); list.addEventListener('change', onEdit);
   list.addEventListener('click', e => {
@@ -39,7 +41,7 @@ export function initUpload(handlers) {
 }
 export async function openUpload() {
   existing = new Set((await store.list()).map(p => norm(p.body)));
-  cards = []; srcs = []; render(); log(''); $('#upAgree').checked = false; $('#upDlg').showModal();
+  cards = []; srcs = []; bulkFill(); render(); log(''); $('#upAgree').checked = false; $('#upDlg').showModal();
 }
 
 async function handle(files) {
@@ -50,7 +52,8 @@ async function handle(files) {
     try {
       const pdf = f.type === 'application/pdf';
       if (/\.hwpx$/i.test(f.name)) { await fromHwpx(f, tag); continue; }
-      if (!pdf && !f.type.startsWith('image/')) throw new Error('사진(JPG·PNG) 또는 PDF만 올릴 수 있어요');
+      if (/\.hml$/i.test(f.name)) { await fromHml(f, tag); continue; }
+      if (!pdf && !f.type.startsWith('image/')) throw new Error('사진(JPG·PNG), PDF, 한글(HWPX·HML)만 올릴 수 있어요');
       if (pdf && f.size > 14e6) throw new Error('PDF는 14MB 이하만 올릴 수 있어요');
       log(`${tag} AI가 문항을 읽는 중이에요… 잠시 걸려요`);
       let pages = []; // 잘라 오기용 원본 페이지 이미지
@@ -94,7 +97,7 @@ const cardHTML = (c, i) => `<div class="uc" data-i="${i}">
 function render() {
   $('#upList').innerHTML = cards.map(cardHTML).join('');
   cards.forEach((c, i) => { fill(i); });
-  $('#upList').hidden = !cards.length; icons(); paintAll();
+  $('#upList').hidden = !cards.length; $('#upBulk').hidden = !cards.length; icons(); paintAll();
 }
 function fill(i) {
   const el = $(`#upList .uc[data-i="${i}"]`), p = cards[i].p, q = k => el.querySelector(`[data-k="${k}"]`);
@@ -225,3 +228,58 @@ async function fromHwpx(f, tag) {
   }
   log(list.length ? `${tag} ${list.length}문항을 읽었어요. 과목·난이도·정답은 "AI로 채우기"나 직접 골라 주세요` : `${tag} 문항을 찾지 못했어요. "1." "2."처럼 번호로 시작하는 문단이 있는지 확인해 주세요`, !list.length);
 }
+
+// ── HML 업로드: AI 없이 본문·선지·배점·보기 표·그림과 정답·해설(미주)까지 읽고, 시험 제목에서 출제연도·출처를 채워요.
+async function fromHml(f, tag) {
+  log(`${tag} 한글(HML) 문서를 읽는 중이에요…`);
+  const { title, items } = await readHml(f), year = +/(\d{4})\s*년/.exec(title)?.[1] || null, fresh = [];
+  for (const r of items) {
+    const dup = existing.has(norm(r.body)) || cards.some(c => norm(c.p.body) === norm(r.body));
+    const c = { want: !dup, dup, p: { subject: '', unit: '', topic: '', difficulty: '', year, source: title, number: r.number, body: r.body, box: r.box, choices: r.choices, points: r.points, image: r.image, answer: r.answer, solution: r.solution } };
+    cards.push(c); fresh.push(c);
+  }
+  const chk = items.filter(r => r.flags.length).map(r => `${r.number}번(${r.flags.join(', ')})`);
+  log(items.length ? `${tag} ${items.length}문항을 읽었어요 (${title})${chk.length ? ' · 직접 확인할 문항: ' + chk.join(' ') : ''}` : `${tag} 문항을 찾지 못했어요. 정답·해설이 미주로 달린 한글 문서인지 확인해 주세요`, !items.length);
+  if (items.length && $('#bkAuto')?.checked) await classify(fresh, tag);
+}
+
+// ── 단원·난이도 AI 분류: 문항 30개씩 묶어 한 번에 물어요 (문항마다 부르면 무료 한도가 금방 차요)
+async function classify(list, tag = '') {
+  const todo = list.filter(c => c.p.body && (!c.p.subject || !c.p.difficulty)); if (!todo.length) return;
+  let done = 0, err = '';
+  for (let i = 0; i < todo.length; i += 30) {
+    const chunk = todo.slice(i, i + 30);
+    log(`${tag} 단원·난이도를 AI가 분류하는 중이에요… (${Math.min(i + 30, todo.length)}/${todo.length})`);
+    try {
+      const d = await api('/api/ai/classify', { method: 'POST', body: { items: chunk.map(c => (c.p.body + (c.p.box ? '\n' + c.p.box : '')).slice(0, 1200)), units: UNIT_LABELS, diffs: DIFFS } });
+      chunk.forEach((c, k) => {
+        const x = d.results?.[k], l = x && parseLabel(x.unit); if (!x) return;
+        if (l && !c.p.subject) { c.p.subject = l.subject; c.p.unit = l.unit; c.p.topic = guessTopic(l.subject, l.unit, c.p.body + ' ' + (c.p.box || '')); }
+        if (!c.p.difficulty && DIFFS.includes(x.difficulty)) c.p.difficulty = x.difficulty; done++;
+      });
+    } catch (e) { err = e.message; break; }
+    await new Promise(r => setTimeout(r, 800));
+  }
+  log(err ? `${tag} 분류를 끝내지 못했어요: ${err} (읽은 문항은 그대로 있어요. 나중에 "AI로 단원·난이도 분류"를 다시 눌러 보세요)` : `${tag} ${done}문항의 단원·난이도를 분류했어요. 틀릴 수 있으니 훑어봐 주세요`, !!err);
+}
+
+// ── 한꺼번에 지정 줄 (과목·단원·난이도 일괄 적용, 점수로 난이도 추정, AI 분류)
+function mountBulk() {
+  document.head.append(Object.assign(document.createElement('style'), { textContent: '.bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--sel)}.bulk select{width:auto;min-width:120px}.bulk b{display:inline-flex;gap:6px;align-items:center}.bulk .agree{margin:0 0 0 auto}' }));
+  const bar = Object.assign(document.createElement('div'), { id: 'upBulk', className: 'bulk', hidden: true });
+  bar.innerHTML = `<b>${ic('wand-sparkles')}한꺼번에 지정</b><select id="bkSubj" aria-label="과목"></select><select id="bkUnit" aria-label="단원"></select><select id="bkDiff" aria-label="난이도"></select>
+    <button type="button" class="sm" id="bkApply">비어 있는 칸에 적용</button><button type="button" class="sm" id="bkAi">${ic('sparkles')}AI로 단원·난이도 분류</button><button type="button" class="sm ghost" id="bkPts">배점으로 난이도 추정</button>
+    <label class="agree"><input type="checkbox" id="bkAuto" checked> 파일을 읽으면 자동 분류</label>`;
+  $('#upList').before(bar);
+  $('#bkSubj').onchange = () => fillSel($('#bkUnit'), unitsOf($('#bkSubj').value), $('#bkSubj').value ? '단원 (선택)' : '단원');
+  $('#bkApply').onclick = () => {
+    const s = $('#bkSubj').value, un = $('#bkUnit').value, d = $('#bkDiff').value; let n = 0;
+    for (const c of cards) { const p = c.p; let ch = false;
+      if (s && (!p.subject || p.subject === s)) { if (!p.subject) { p.subject = s; ch = true; } if (un && !p.unit && unitsOf(s).includes(un)) { p.unit = un; p.topic = guessTopic(s, un, p.body + ' ' + (p.box || '')); ch = true; } }
+      if (d && !p.difficulty) { p.difficulty = d; ch = true; } if (ch) n++; }
+    render(); log(`${n}문항에 적용했어요`);
+  };
+  $('#bkPts').onclick = () => { let n = 0; for (const c of cards) if (!c.p.difficulty && c.p.points) { c.p.difficulty = c.p.points <= 2 ? '하' : c.p.points === 3 ? '중' : '상'; n++; } render(); log(`${n}문항의 난이도를 배점(2점 하 · 3점 중 · 4점 이상 상)으로 채웠어요. 대략적인 값이니 바꿔도 돼요`); };
+  $('#bkAi').onclick = async () => { if (busy) return; busy = true; try { await classify(cards); } finally { busy = false; render(); } };
+}
+function bulkFill() { fillSel($('#bkSubj'), SUBJECTS, '과목'); fillSel($('#bkUnit'), [], '단원'); fillSel($('#bkDiff'), DIFFS, '난이도'); }

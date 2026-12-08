@@ -145,10 +145,10 @@
   <h2><i data-lucide="sparkles"></i>문제 업로드 <small>사진·PDF·한글(HWPX)을 올리면 문항을 읽어 와요</small></h2>
   <div id="drop" class="drop" tabindex="0" role="button" aria-label="파일 올리기">
     <i data-lucide="image-up"></i>
-    <b>이미지·PDF·한글(HWPX)을 끌어다 놓거나, 눌러서 고르거나, 붙여넣기(Ctrl+V)</b>
-    <small>JPG·PNG·PDF·HWPX 여러 개 가능 · HWPX는 AI 없이 글·수식·조건 박스·그림을 바로 읽어요 · PDF는 14MB까지</small>
+    <b>이미지·PDF·한글(HWPX·HML)을 끌어다 놓거나, 눌러서 고르거나, 붙여넣기(Ctrl+V)</b>
+    <small>JPG·PNG·PDF·HWPX·HML 여러 개 가능 · HWPX·HML은 AI 없이 글·수식·조건 박스·그림을 바로 읽고, HML은 정답·해설·배점·선지도 읽어요 · PDF는 14MB까지</small>
   </div>
-  <input id="upFile" type="file" accept="image/*,application/pdf,.hwpx" multiple hidden>
+  <input id="upFile" type="file" accept="image/*,application/pdf,.hwpx,.hml" multiple hidden>
   <div class="row2"><label>출처 <small>비어 있는 문항에 적용</small><input id="upSrc" placeholder="예: 직접 제작 / 2027 기말"></label>
     <label>출제연도 <small>비어 있는 문항에 적용</small><input id="upYear" type="number" min="1990" max="2100"></label></div>
   <label class="agree"><input type="checkbox" id="upAgree"> 직접 만들었거나 사용 권한이 있는 문항이에요</label>
