@@ -189,6 +189,7 @@ for (let attempt = 1; attempt <= 3 && !done; attempt++) {
   if (APPLY && targets.length) {
     if (!GKEY || !CLASSIFY) clsNote = `- 단원·난이도가 비어 있는 문항 ${targets.length}개 — ${CLASSIFY ? 'GEMINI_API_KEY 가 없어서' : 'CLASSIFY=0 이라서'} 분류하지 않았어요`;
     else {
+      if (SUBJECT) for (const p of targets) if (!p.subject) p.subject = SUBJECT; // 칸에 과목을 적었다면 과목이 빈 문항(기존 문항 포함)에도 넣어요
       const fresh = []; for (const p of targets) { const c = clsCache.get(p.id); if (c) Object.assign(p, c, { updatedAt: now }); else fresh.push(p); }
       if (fresh.length) cl = await classify(fresh);
       for (const p of fresh) if (p.difficulty) { clsCache.set(p.id, { subject: p.subject, unit: p.unit, difficulty: p.difficulty }); p.updatedAt = now; }
