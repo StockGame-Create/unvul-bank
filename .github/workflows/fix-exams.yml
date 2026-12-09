@@ -11,6 +11,10 @@ on:
         description: '이 폴더만 처리 (예: inbox_2) — 비우면 inbox, inbox_1, inbox_2 … 전부'
         type: string
         default: ''
+      subject:
+        description: '새로 넣는 문항의 비고(과목) — 앱의 과목 이름과 똑같이. 비우면 빈칸'
+        type: string
+        default: ''
   # 파일을 올리자마자 자동으로 가져오려면 아래 세 줄의 # 을 지우세요 (처음엔 수동 실행으로 확인해 보세요)
   # push:
   #   paths: ['inbox/**', 'inbox_*/**']
@@ -39,6 +43,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
           APPLY: ${{ github.event_name == 'push' || inputs.apply }}
           FOLDER: ${{ inputs.folder }}
+          SUBJECT: ${{ inputs.subject }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
           UTIL_DIR: public/js
         run: node scripts/import-inbox.mjs
       - name: 원본 백업·리포트 보관
