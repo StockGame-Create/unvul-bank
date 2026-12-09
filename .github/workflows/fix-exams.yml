@@ -1,0 +1,51 @@
+name: 시험지 수식 자동 고치기
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: '실제로 저장할까요? (끄면 점검만 하고 리포트만 만들어요)'
+        type: boolean
+        default: false
+      source:
+        description: '이 시험(출처 이름)만 고치기 — 비우면 전체'
+        type: string
+        default: ''
+  # 밤마다 자동으로 돌리려면 아래 두 줄의 # 을 지우세요 (한국 시간 새벽 3시 = UTC 18시)
+  # schedule:
+  #   - cron: '0 18 * * *'
+
+concurrency:
+  group: fix-exams
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: KaTeX 설치 (앱과 같은 버전)
+        run: npm install --no-save katex@0.16.9
+      - name: 수식 점검·고치기
+        env:
+          # 데이터 저장소가 이 저장소와 다르면 Settings > Secrets and variables 에 DATA_REPO(변수)·GH_TOKEN(시크릿)을 등록하세요
+          GH_REPO: ${{ vars.DATA_REPO || github.repository }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
+          SOURCE: ${{ inputs.source }}
+          UTIL_DIR: public/js
+        run: node scripts/fix-exams.mjs
+      - name: 원본 백업·리포트 보관
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fix-exams-${{ github.run_id }}
+          path: |
+            backup/
+            report.md
+          retention-days: 30
+          if-no-files-found: ignore
