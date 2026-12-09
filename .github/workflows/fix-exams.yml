@@ -1,49 +1,51 @@
-name: 시험지 수식 자동 고치기
+name: 시험지 가져오기 (inbox 폴더의 HML)
 
 on:
   workflow_dispatch:
     inputs:
       apply:
-        description: '실제로 저장할까요? (끄면 점검만 하고 리포트만 만들어요)'
+        description: '실제로 저장할까요? (끄면 읽어 보기만 하고 리포트만 만들어요)'
         type: boolean
         default: false
-      source:
-        description: '이 시험(출처 이름)만 고치기 — 비우면 전체'
+      folder:
+        description: '이 폴더만 처리 (예: inbox_2) — 비우면 inbox, inbox_1, inbox_2 … 전부'
         type: string
         default: ''
-  # 밤마다 자동으로 돌리려면 아래 두 줄의 # 을 지우세요 (한국 시간 새벽 3시 = UTC 18시)
-  # schedule:
-  #   - cron: '0 18 * * *'
+  # 파일을 올리자마자 자동으로 가져오려면 아래 세 줄의 # 을 지우세요 (처음엔 수동 실행으로 확인해 보세요)
+  # push:
+  #   paths: ['inbox/**', 'inbox_*/**']
+
+permissions:
+  contents: write
 
 concurrency:
-  group: fix-exams
+  group: fix-exams   # 수식 고치기 워크플로와 같은 이름이라 동시에 돌지 않고 차례로 돌아요
   cancel-in-progress: false
 
 jobs:
-  fix:
+  import:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: KaTeX 설치 (앱과 같은 버전)
-        run: npm install --no-save katex@0.16.9
-      - name: 수식 점검·고치기
+      - name: 필요한 도구 설치 (KaTeX는 앱과 같은 버전)
+        run: npm install --no-save katex@0.16.9 jsdom@24 sharp@0.33
+      - name: HML 읽고 시험지에 합치기
         env:
-          # 데이터 저장소가 이 저장소와 다르면 Settings > Secrets and variables 에 DATA_REPO(변수)·GH_TOKEN(시크릿)을 등록하세요
           GH_REPO: ${{ vars.DATA_REPO || github.repository }}
           GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
-          APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
-          SOURCE: ${{ inputs.source }}
+          APPLY: ${{ github.event_name == 'push' || inputs.apply }}
+          FOLDER: ${{ inputs.folder }}
           UTIL_DIR: public/js
-        run: node scripts/fix-exams.mjs
+        run: node scripts/import-inbox.mjs
       - name: 원본 백업·리포트 보관
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fix-exams-${{ github.run_id }}
+          name: import-inbox-${{ github.run_id }}
           path: |
             backup/
             report.md
