@@ -143,7 +143,35 @@ const fixRoot = m => m.replace(new RegExp(String.raw`\\sqrt\s*\{([^{}]*)\}` + OF
 // left(가right) · LEFT(x RIGHT) 처럼 백슬래시 없이 남은 괄호: \text{} 안이면 (…) 로, 밖이면 \left( … \right) 로
 const LR = /(?<![\\A-Za-z])(?:left|LEFT)\s*([(\[|])\s*([^()\[\]|]*?)\s*(?<!\\)(?:right|RIGHT)\s*([)\]|])/g;
 const fixLR = m => m.split(TXTCMD).map((s, i) => i % 2 ? s.replace(LR, (_, a, b, c) => a + b + c) : s.replace(LR, (_, a, b, c) => `\\left${a} ${b} \\right${c}`)).join('');
-const fixSeg = m => hangulText(fixSpace(fixLR(fixRoot(fixPrime(fixHnc(fixBoxes(m)))))));
+// 한글 수식 기호 단어(대소문자 모두) → LaTeX: x LEQ 0 → x \le 0
+const SYM = { leq: '\\le', geq: '\\ge', neq: '\\ne', times: '\\times', div: '\\div', cdot: '\\cdot', infty: '\\infty', INF: '\\infty' };
+const fixSym = m => m.replace(/(?<!\\)(LEQ|GEQ|NEQ)/g, (_, w) => ` ${SYM[w.toLowerCase()]} `).replace(/(?<![\\A-Za-z])(LEQ|GEQ|NEQ|TIMES|DIV|CDOT|INFTY|leq|geq|neq|times|div|cdot|infty|INF)(?![A-Za-z])/g, (_, w) => SYM[w] || SYM[w.toLowerCase()]);
+// ── 그 밖에 자주 생기는 것들 (\text{} 안은 건드리지 않아요)
+const outText = f => m => m.split(TXTCMD).map((s, i) => i % 2 ? s : f(s)).join('');
+// 백슬래시 없이 남은 함수·그리스 문자·기호 단어: sin x, lim, pi, rarrow, therefore … → \sin x, \lim, \pi, \to, \therefore
+const FN = 'sin cos tan sec csc cot sinh cosh tanh arcsin arccos arctan log ln lim exp max min'.split(' ');
+const GK = 'alpha beta gamma delta epsilon theta lambda pi sigma omega phi'.split(' ');
+const WORD = { rarrow: '\\to', larrow: '\\leftarrow', LRARROW: '\\Leftrightarrow', Rightarrow: '\\Rightarrow', Leftarrow: '\\Leftarrow', therefore: '\\therefore', because: '\\because',
+  TRIANGLE: '\\triangle', BOT: '\\perp', parallel: '\\parallel', approx: '\\approx', emptyset: '\\emptyset', partial: '\\partial', FORALL: '\\forall', ldots: '\\ldots', cdots: '\\cdots',
+  LBRACE: '\\{', RBRACE: '\\}', angle: '\\angle', cup: '\\cup', cap: '\\cap', subset: '\\subset', supset: '\\supset' };
+const BARE = new RegExp(String.raw`(?<![\\A-Za-z])(${[...FN, ...GK, ...Object.keys(WORD)].join('|')})(?![A-Za-z])`, 'g');
+const fixWords = outText(s => s.replace(BARE, (_, w) => WORD[w] || '\\' + w)
+  .replace(/"([^"]*)"/g, (_, x) => `\\text{${x}}`)                                   // "abc" → \text{abc}
+  .replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)));          // 전각 ＝（）， → = ( ) ,
+// 구조 오류: 짝이 안 맞는 { } · \left \right · \begin \end, 수식 밖의 #(한글 수식의 줄 구분), 끝에 매달린 _ ^, \mbox · \cr
+const fixStruct = m => {
+  m = m.replace(/\\mbox(?![A-Za-z])/g, '\\text').replace(/\\cr(?![A-Za-z])/g, '\\\\').replace(/\\left\s*\{/g, '\\left\\{').replace(/\\right\s*\}/g, '\\right\\}')
+    .replace(/(?<!\\)#/g, /\\begin\{/.test(m) ? ' \\\\ ' : '\\#').replace(/[_^]\s*$/, '');
+  let d = 0, out = '';
+  for (let i = 0; i < m.length; i++) { const c = m[i]; if (c === '\\') { out += c + (m[i + 1] ?? ''); i++; continue; } if (c === '}' && !d) continue; if (c === '{') d++; else if (c === '}') d--; out += c; }
+  m = out + '}'.repeat(d);
+  const n = r => (m.match(r) || []).length, dl = n(/\\left(?![A-Za-z])/g) - n(/\\right(?![A-Za-z])/g);
+  if (dl > 0) m += ' \\right.'.repeat(dl); else if (dl < 0) m = '\\left. '.repeat(-dl) + m;
+  const env = {}; for (const [, k, nm] of m.matchAll(/\\(begin|end)\{([A-Za-z]+\*?)\}/g)) env[nm] = (env[nm] || 0) + (k === 'begin' ? 1 : -1);
+  for (const [nm, c] of Object.entries(env)) if (c > 0) m += ` \\end{${nm}}`.repeat(c);
+  return m;
+};
+const fixSeg = m => fixStruct(hangulText(fixSpace(fixLR(fixRoot(fixWords(fixSym(fixPrime(fixHnc(fixBoxes(m))))))))));
 export const repairMath = t => String(t ?? '').replace(WON, '\\').replace(/[⦁∙]/g, '·')
   .split(/(\$[^$]+\$)/).map(s => s.length > 2 && s[0] === '$' && s.endsWith('$') ? '$' + fixSeg(s.slice(1, -1)) + '$' : s).join('');
 export const fixMath = t => repairMath(fixMathRaw(String(t ?? '').replace(WON, '\\')));
@@ -153,7 +181,7 @@ export const repairFields = p => ({ ...p, body: repairMath(p.body), box: repairM
 //   001 = LaTeX 수식 오류: KaTeX가 못 읽어서 빨간 글자로 나와요
 //   002 = 수식 표기 잔재: 오류 없이 그려지지만 left(가right)·of·OVER 같은 한글 수식 문법이 글자로 남아 모양이 틀려요
 export const ERR_NAMES = { '001': 'LaTeX 수식 오류', '002': '수식 표기 잔재' };
-const LEFTOVER = /(?<![\\A-Za-z])(?:LEFT|RIGHT|left|right|rpile|lpile|cpile|rarrow|larrow|over|OVER|CHOOSE|choose|SQRT|sqrt|of|OF|ROOT|root|BOX|box)(?![A-Za-z])/;
+const LEFTOVER = /(?<![\\A-Za-z])(?:LEFT|RIGHT|left|right|rpile|lpile|cpile|rarrow|larrow|over|OVER|CHOOSE|choose|SQRT|sqrt|of|OF|ROOT|root|BOX|box|LEQ|GEQ|NEQ|TIMES|DIV|CDOT|leq|geq|neq|times|div|cdot)(?![A-Za-z])/;
 const TEXTLEFT = /(?<![A-Za-z])(?:LEFT|RIGHT|left|right|over|OVER|SQRT|sqrt|rarrow|larrow)(?![A-Za-z])/;
 export function latexIssues(raw) { // → [{ seg, msg, code }]
   const out = []; if (!globalThis.katex) return out;
