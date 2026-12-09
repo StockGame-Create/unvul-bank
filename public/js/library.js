@@ -1,5 +1,5 @@
 // 자료실: 단원별 카드 → 카드 안에서 문항 열람. 정답·풀이는 "확인" 버튼을 눌러야 서버에서 받아와요.
-import { esc, math, fillSel, SUBJECTS, DIFFS, UNIT_LABELS, gradeOf, unitsOf, topicsOf, api, toast, dl, today, latexErrors, latexIssues, repairFields } from './util.js';
+import { esc, math, fillSel, SUBJECTS, DIFFS, UNIT_LABELS, gradeOf, unitsOf, topicsOf, api, toast, dl, today, latexErrors, latexIssues, repairFields, ERR_NAMES } from './util.js';
 import { qHTML } from './paper.js';
 import { openLibExam } from './lib-exam.js';
 import { buildHwpx } from './hwpx.js';
@@ -18,7 +18,7 @@ export function mountLibrary(root, o = {}) {
     <div class="ub-top"><h1 class="lib-h">${esc(o.title || '자료실')}</h1>
       <label class="search">${ic('search')}<input data-l="q" placeholder="문항 검색 (본문·출처·단원)" aria-label="검색"></label>
       <span class="sp"></span>
-      ${o.admin ? `<button type="button" class="primary" data-l="up">${ic('upload')}업로드 (관리자)</button><button type="button" class="ghost" data-l="scan" title="저장된 수식을 모두 검사하고 ₩·BOX 같은 것은 자동으로 고쳐요">${ic('scan-search')}수식 검사·자동 고치기</button><button type="button" class="ghost" data-l="errs" aria-pressed="false" title="오류 001 = LaTeX 수식 오류">${ic('triangle-alert')}오류 001 <b data-l="ec"></b></button>` : ''}
+      ${o.admin ? `<button type="button" class="primary" data-l="up">${ic('upload')}업로드 (관리자)</button><button type="button" class="ghost" data-l="scan" title="저장된 수식을 모두 검사하고 ₩·BOX 같은 것은 자동으로 고쳐요">${ic('scan-search')}수식 검사·자동 고치기</button><button type="button" class="ghost" data-l="errs" aria-pressed="false" title="오류 001 = LaTeX 수식 오류 (빨간 글자)">${ic('triangle-alert')}오류 001 <b data-l="ec"></b></button><button type="button" class="ghost" data-l="errs2" aria-pressed="false" title="오류 002 = 수식 표기 잔재 (left(가right)·of 처럼 오류 없이 모양이 틀린 것)">${ic('triangle-alert')}오류 002 <b data-l="ec2"></b></button>` : ''}
       <button type="button" class="ghost" data-l="marks" aria-pressed="false">${ic('bookmark')}저장한 문제</button>
       <button type="button" class="primary" data-l="exam">${ic('file-pen')}시험지 만들기 <b data-l="mc"></b></button>
       <button type="button" class="ghost icon-btn" data-l="reload" aria-label="새로고침" title="새로고침">${ic('refresh-cw')}</button></div>
@@ -65,7 +65,7 @@ export function mountLibrary(root, o = {}) {
   const admPv = () => { // 고치는 중인 내용을 위쪽 미리보기에 바로 보여 주고, 오류가 남았는지 알려 줘요
     const p = draft(), iss = [p.body, p.box, p.answer, p.solution, ...p.choices].flatMap(latexIssues);
     d('body').innerHTML = qHTML(p);
-    a('code').innerHTML = iss.length ? `<span class="tag warn">${ic('triangle-alert')}오류 001</span>` : `<span class="tag ok">${ic('circle-check')}수식 오류 없음</span>`; icons();
+    a('code').innerHTML = iss.length ? [...new Set(iss.map(x => x.code))].map(c => `<span class="tag warn" title="${esc(ERR_NAMES[c])}">${ic('triangle-alert')}오류 ${c}</span>`).join('') : `<span class="tag ok">${ic('circle-check')}수식 오류 없음</span>`; icons();
     return iss;
   };
   const admAns = async p => { // 정답·풀이는 목록에 없어서 열 때 따로 받아 와요
@@ -79,10 +79,10 @@ export function mountLibrary(root, o = {}) {
     }
   };
   const tags = p => `<span class="tag subj">${esc(p.subject)}<small>${gradeOf(p.subject)}</small></span>${p.unit ? `<span class="tag unit">${esc(p.unit)}</span>` : ''}${p.topic ? `<span class="tag">${esc(p.topic)}</span>` : ''}
-    <span class="tag d-${esc(p.difficulty)}">${ic('flame')}${esc(p.difficulty)}</span><span class="tag">${ic('calendar')}${p.year}</span>${p.source ? `<span class="src">${esc(p.source)}</span>` : ''}${o.admin && p.err?.includes('001') ? `<span class="tag warn">${ic('triangle-alert')}오류 001</span>` : ''}`;
+    <span class="tag d-${esc(p.difficulty)}">${ic('flame')}${esc(p.difficulty)}</span><span class="tag">${ic('calendar')}${p.year}</span>${p.source ? `<span class="src">${esc(p.source)}</span>` : ''}${o.admin ? (p.err || []).map(c => `<span class="tag warn" title="${esc(ERR_NAMES[c] || '')}">${ic('triangle-alert')}오류 ${esc(c)}</span>`).join('') : ''}`;
   const saveMarks = () => { try { localStorage.setItem(MARK, JSON.stringify([...marks])); } catch {} };
   const mc = () => { l('mc').textContent = marks.size || ''; };
-  const base = () => items.filter(p => (!subj || p.subject === subj) && (!onlyMarks || marks.has(p.id)) && (!onlyErr || p.err?.includes('001')));
+  const base = () => items.filter(p => (!subj || p.subject === subj) && (!onlyMarks || marks.has(p.id)) && (!onlyErr || p.err?.includes(onlyErr)));
   const listMode = () => !!(set || onlyMarks || onlyErr || l('q').value.trim());
   const resetF = () => ['topic', 'diff', 'year'].forEach(k => { const e = l(k); if (e) e.value = ''; });
 
@@ -104,11 +104,12 @@ export function mountLibrary(root, o = {}) {
   }
   function draw() {
     const lm = listMode(); mc();
-    if (o.admin) { const n = items.filter(p => p.err?.includes('001')).length; l('ec').textContent = n || ''; l('errs').classList.toggle('on', onlyErr); l('errs').setAttribute('aria-pressed', onlyErr); }
+    if (o.admin) { const n = c => items.filter(p => p.err?.includes(c)).length; l('ec').textContent = n('001') || ''; l('ec2').textContent = n('002') || '';
+      [['errs', '001'], ['errs2', '002']].forEach(([k, c]) => { l(k).classList.toggle('on', onlyErr === c); l(k).setAttribute('aria-pressed', onlyErr === c); }); }
     l('sets').hidden = lm; l('list').hidden = !lm; l('filters').hidden = !lm; l('crumb').hidden = !(set || onlyMarks || onlyErr); l('chips').hidden = !!set;
     l('chips').innerHTML = `<button type="button" class="chip-b ${subj ? '' : 'on'}" data-s="">전체 <b>${items.length}</b></button>` +
       [...SUBJECTS, ...new Set(items.map(p => p.subject).filter(s => s && !SUBJECTS.includes(s)))].map(s => `<button type="button" class="chip-b ${subj === s ? 'on' : ''}" data-s="${esc(s)}">${esc(s)}<b>${items.filter(p => p.subject === s).length}</b></button>`).join('');
-    if (set || onlyMarks || onlyErr) { const f = items.find(p => kOf(p) === set); l('crumb').innerHTML = `<button type="button" class="ghost sm" data-l="back">${ic('arrow-left')}자료실</button><b>${set && f ? (X ? esc(set) : esc(f.unit ? f.subject + ' · ' + f.unit : f.subject)) : (onlyErr ? '오류 001 · LaTeX 수식 오류' : '저장한 문제')}</b>${o.admin && X && set ? `<span class="sp"></span><button type="button" class="sm" data-l="fixset" title="이 시험의 수식만 검사하고 자동으로 고쳐요">${ic('wand-sparkles')}이 시험 오류 고치기</button><button type="button" class="sm ghost danger" data-l="delset">${ic('trash-2')}이 시험 전체 삭제</button>` : ''}`; }
+    if (set || onlyMarks || onlyErr) { const f = items.find(p => kOf(p) === set); l('crumb').innerHTML = `<button type="button" class="ghost sm" data-l="back">${ic('arrow-left')}자료실</button><b>${set && f ? (X ? esc(set) : esc(f.unit ? f.subject + ' · ' + f.unit : f.subject)) : (onlyErr ? `오류 ${onlyErr} · ${ERR_NAMES[onlyErr] || ''}` : '저장한 문제')}</b>${o.admin && X && set ? `<span class="sp"></span><button type="button" class="sm" data-l="fixset" title="이 시험의 수식만 검사하고 자동으로 고쳐요">${ic('wand-sparkles')}이 시험 오류 고치기</button><button type="button" class="sm ghost danger" data-l="delset">${ic('trash-2')}이 시험 전체 삭제</button>` : ''}`; }
     l('marks').classList.toggle('on', onlyMarks); l('marks').setAttribute('aria-pressed', onlyMarks);
     if (!lm) { home(); l('more').parentElement.hidden = true; return icons(); }
     const scope = base().filter(p => !set || kOf(p) === set);
@@ -181,7 +182,7 @@ export function mountLibrary(root, o = {}) {
   dlg.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' && idx > 0) openAt(idx - 1); if (e.key === 'ArrowRight' && idx < list.length - 1) openAt(idx + 1); });
   if (o.admin) {
     l('up').onclick = () => o.onUpload?.();
-    l('errs').onclick = () => { onlyErr = !onlyErr; if (onlyErr) set = ''; resetF(); page = 1; draw(); };
+    [['errs', '001'], ['errs2', '002']].forEach(([k, c]) => { l(k).onclick = () => { onlyErr = onlyErr === c ? false : c; if (onlyErr) set = ''; resetF(); page = 1; draw(); }; });
     a('subj').onchange = () => { fillSel(a('unit'), unitsOf(a('subj').value), a('subj').value ? '단원' : '과목 먼저'); fillSel(a('topic'), [], '소단원'); };
     a('unit').onchange = () => fillSel(a('topic'), topicsOf(a('subj').value, a('unit').value), '소단원');
     ['body', 'box', 'c0', 'c1', 'c2', 'c3', 'c4', 'ans', 'sol'].forEach(k => a(k).addEventListener('input', admPv));
@@ -202,7 +203,7 @@ export function mountLibrary(root, o = {}) {
       if (!body.subject || !body.difficulty || !body.year) return toast('과목·난이도·출제연도는 비울 수 없어요', 'err');
       if (!body.body.trim()) return toast('본문은 비울 수 없어요', 'err');
       a('save').disabled = true;
-      try { await api(o.api + '/patch', { method: 'POST', body }); answers.set(p.id, { answer: dr.answer, solution: dr.solution }); dlg.close(); await load(); toast(body.err.length ? '저장했어요 (수식 오류 001이 아직 남아 있어요)' : '고쳤어요'); } catch (e) { toast(e.message, 'err'); }
+      try { await api(o.api + '/patch', { method: 'POST', body }); answers.set(p.id, { answer: dr.answer, solution: dr.solution }); dlg.close(); await load(); toast(body.err.length ? `저장했어요 (오류 ${body.err.join('·')}이 아직 남아 있어요)` : '고쳤어요'); } catch (e) { toast(e.message, 'err'); }
       a('save').disabled = false;
     };
     a('del').onclick = async () => {
@@ -220,7 +221,7 @@ export function mountLibrary(root, o = {}) {
         }
         for (let i = 0; i < ups.length; i += 50) await api(o.api + '/bulk', { method: 'POST', body: { updates: ups.slice(i, i + 50) } });
         answers.clear(); await load();
-        toast(`${all.length}문항을 검사했어요 · 자동으로 고친 ${fixedN}문항 · 오류 001이 남은 ${left}문항`, left ? 'info' : 'ok');
+        toast(`${all.length}문항을 검사했어요 · 자동으로 고친 ${fixedN}문항 · 오류(001·002)가 남은 ${left}문항`, left ? 'info' : 'ok');
       } catch (e) { toast(e.message, 'err'); }
       document.querySelectorAll('[data-l=scan],[data-l=fixset]').forEach(b => { b.disabled = false; });
     };

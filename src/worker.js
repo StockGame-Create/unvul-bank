@@ -90,7 +90,7 @@ async function library(env, users) {
 }
 
 // ── 평가원·교육청 자료: 관리자만 올리고·고치고·지워요. 열람은 로그인한 누구나. 정답·풀이는 학생이 "확인"을 누를 때만 따로 내려보내요.
-const XNAME = 'exams', DIFF = ['하', '중', '상', '최상'], ERRS = ['001']; // 오류 코드: 001 = LaTeX 수식 오류
+const XNAME = 'exams', DIFF = ['하', '중', '상', '최상'], ERRS = ['001', '002']; // 오류 코드: 001 = LaTeX 수식 오류, 002 = 수식 표기 잔재(오류 없이 그려지지만 모양이 틀림)
 let XL = { at: 0, items: [], ans: new Map() };
 const str = (v, n) => String(v ?? '').slice(0, n);
 const intIn = (v, a, b) => Number.isInteger(v) && v >= a && v <= b ? v : null;

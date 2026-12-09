@@ -133,32 +133,44 @@ const TXTCMD = /(\\(?:text|textrm|mathrm|mbox|operatorname)\s*\{[^{}]*\})/;
 const hangulText = m => m.split(TXTCMD).map((s, i) => i % 2 ? s : s.replace(KO, k => `\\text{${k}}`)).join('');
 // \log \, _{2} \, 9 처럼 간격 명령(\, \; \: \! \ ) 바로 뒤에 첨자(_ ^)가 오면 KaTeX가 'Got group of unknown type' 오류를 내요 → 그 간격만 지워요
 const fixSpace = m => m.replace(/(?<!\\)(?:\\[,;:! ]\s*)+(?=[_^])/g, '');
-const fixSeg = m => hangulText(fixSpace(fixHnc(fixBoxes(m))));
+// 미분 기호: f^{\prime}, f^\prime, f′, f^{'} → f' (f^{\prime}^{2} 같은 'Double superscript' 오류도 같이 사라져요)
+const fixPrime = m => m.replace(/\^\s*(?:\{\s*((?:\\prime\s*|'\s*)+)\}|\\prime(?![A-Za-z]))/g, (s, g) => "'".repeat((((g || s).match(/\\prime|'/g)) || []).length || 1))
+  .replace(/′/g, "'").replace(/″/g, "''").replace(/\\prime(?![A-Za-z])/g, "'");
+// 한글 수식 root 3 of 32, \sqrt{3}of32 → \sqrt[3]{32}
+const OF = String.raw`\s*of\s*(\{[^{}]*\}|[A-Za-z0-9.]+)`;
+const fixRoot = m => m.replace(new RegExp(String.raw`\\sqrt\s*\{([^{}]*)\}` + OF, 'g'), (_, n, a) => `\\sqrt[${n}]{${un(a)}}`)
+  .replace(new RegExp(String.raw`(?<![\\A-Za-z])(?:root|ROOT)\s*(\{[^{}]*\}|[A-Za-z0-9.]+)` + OF, 'g'), (_, n, a) => `\\sqrt[${un(n)}]{${un(a)}}`);
+// left(가right) · LEFT(x RIGHT) 처럼 백슬래시 없이 남은 괄호: \text{} 안이면 (…) 로, 밖이면 \left( … \right) 로
+const LR = /(?<![\\A-Za-z])(?:left|LEFT)\s*([(\[|])\s*([^()\[\]|]*?)\s*(?<!\\)(?:right|RIGHT)\s*([)\]|])/g;
+const fixLR = m => m.split(TXTCMD).map((s, i) => i % 2 ? s.replace(LR, (_, a, b, c) => a + b + c) : s.replace(LR, (_, a, b, c) => `\\left${a} ${b} \\right${c}`)).join('');
+const fixSeg = m => hangulText(fixSpace(fixLR(fixRoot(fixPrime(fixHnc(fixBoxes(m)))))));
 export const repairMath = t => String(t ?? '').replace(WON, '\\').replace(/[⦁∙]/g, '·')
   .split(/(\$[^$]+\$)/).map(s => s.length > 2 && s[0] === '$' && s.endsWith('$') ? '$' + fixSeg(s.slice(1, -1)) + '$' : s).join('');
 export const fixMath = t => repairMath(fixMathRaw(String(t ?? '').replace(WON, '\\')));
 export const repairFields = p => ({ ...p, body: repairMath(p.body), box: repairMath(p.box), answer: repairMath(p.answer), solution: repairMath(p.solution), choices: (p.choices || []).map(repairMath) });
 
-// ── 오류 코드: 001 = LaTeX 수식 오류 (KaTeX가 못 읽거나, ₩·한글 수식 문법이 그대로 남은 경우)
-export const ERR_NAMES = { '001': 'LaTeX 수식 오류' };
-const LEFTOVER = /(?<![\\A-Za-z])(?:LEFT|RIGHT|left|right|rpile|lpile|cpile|rarrow|larrow|over|OVER|CHOOSE|choose|SQRT|sqrt|BOX|box)(?![A-Za-z])/;
-export function latexIssues(raw) { // 저장된 글 그대로 검사해요 (자동 고침 전) → [{ seg, msg }]
-  const t = String(raw ?? ''), out = [];
-  if (/[₩￦](?!\s*\d)/.test(t)) out.push({ seg: '₩', msg: '백슬래시(\\) 자리에 원화 기호(₩)가 들어 있어요' });
-  if (!globalThis.katex) return out;
-  for (const s of fixMathRaw(t).split(/(\$[^$]+\$)/)) {
+// ── 오류 코드 (자동 고침을 거친 뒤에도 남는 것만 세요)
+//   001 = LaTeX 수식 오류: KaTeX가 못 읽어서 빨간 글자로 나와요
+//   002 = 수식 표기 잔재: 오류 없이 그려지지만 left(가right)·of·OVER 같은 한글 수식 문법이 글자로 남아 모양이 틀려요
+export const ERR_NAMES = { '001': 'LaTeX 수식 오류', '002': '수식 표기 잔재' };
+const LEFTOVER = /(?<![\\A-Za-z])(?:LEFT|RIGHT|left|right|rpile|lpile|cpile|rarrow|larrow|over|OVER|CHOOSE|choose|SQRT|sqrt|of|OF|ROOT|root|BOX|box)(?![A-Za-z])/;
+const TEXTLEFT = /(?<![A-Za-z])(?:LEFT|RIGHT|left|right|over|OVER|SQRT|sqrt|rarrow|larrow)(?![A-Za-z])/;
+export function latexIssues(raw) { // → [{ seg, msg, code }]
+  const out = []; if (!globalThis.katex) return out;
+  for (const s of fixMath(raw).split(/(\$[^$]+\$)/)) {
     if (!(s.length > 2 && s[0] === '$' && s.endsWith('$'))) continue;
-    const m = s.slice(1, -1);
-    if (LEFTOVER.test(m.replace(/\\text\{[^}]*\}/g, ''))) { out.push({ seg: m.slice(0, 60), msg: '한글 수식 문법이 그대로 남아 있어요' }); continue; }
-    try { katex.renderToString(m, { throwOnError: true, strict: 'ignore' }); } catch (e) { out.push({ seg: m.slice(0, 60), msg: String(e.message || e).replace(/^KaTeX parse error:\s*/, '').slice(0, 90) }); }
+    const m = s.slice(1, -1), texts = [...m.matchAll(/\\text\{([^{}]*)\}/g)].map(x => x[1]).join(' ');
+    try { katex.renderToString(m, { throwOnError: true, strict: 'ignore' }); }
+    catch (e) { out.push({ seg: m.slice(0, 60), code: '001', msg: String(e.message || e).replace(/^KaTeX parse error:\s*/, '').slice(0, 90) }); continue; }
+    if (LEFTOVER.test(m.replace(/\\text\{[^{}]*\}/g, '')) || TEXTLEFT.test(texts)) out.push({ seg: m.slice(0, 60), code: '002', msg: '한글 수식 문법이 글자로 남아 있어요' });
   }
   return out;
 }
 const errMemo = new Map();
-export function latexErrors(p) { // ['001'] | [] | null(수식 라이브러리를 아직 못 불러옴)
+export function latexErrors(p) { // ['001', '002'] 중 해당하는 것 | [] | null(수식 라이브러리를 아직 못 불러옴)
   if (!globalThis.katex) return null;
   const texts = [p.body, p.box, p.answer, p.solution, ...(p.choices || [])], key = texts.join('\u0001');
-  if (!errMemo.has(key)) { if (errMemo.size > 3000) errMemo.clear(); errMemo.set(key, texts.some(x => latexIssues(x).length) ? ['001'] : []); }
+  if (!errMemo.has(key)) { if (errMemo.size > 3000) errMemo.clear(); errMemo.set(key, [...new Set(texts.flatMap(x => latexIssues(x).map(i => i.code)))].sort()); }
   return errMemo.get(key);
 }
 // 조건 박스를 항목별로 줄 나누기: "ㄱ. … ㄴ. … ㄷ. …" · "(가) … (나) …" 가 한 줄에 이어 붙어 있으면 줄을 바꿔요
