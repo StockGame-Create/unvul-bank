@@ -2,7 +2,7 @@
 import { esc, fixMath, itemize } from './util.js';
 export const MM = 96 / 25.4, CIRC = ['①', '②', '③', '④', '⑤'];
 // 시험지 수식: 한글(HWP)처럼 분수·lim을 본문 크기 그대로(디스플레이 스타일) 그려요
-const kx = x => { try { return katex.renderToString('\\displaystyle ' + x, { throwOnError: false }); } catch { return esc(x); } };
+const kx = x => { try { return katex.renderToString('\\displaystyle ' + x, { throwOnError: false, strict: 'ignore' }); } catch { return esc(x); } };
 export const math = t => fixMath(t).split(/(\$[^$]+\$)/).map(s => s.length > 2 && s[0] === '$' && s.endsWith('$') && globalThis.katex ? kx(s.slice(1, -1)) : esc(s).replace(/\n/g, '<br>')).join('');
 // 조건 박스: (가)(나) 라벨은 왼쪽, 이어지는 줄은 글자에 맞춰 들여써요
 const TITLE = /^[<〈《]\s*보\s*기\s*[>〉》]$/, LABEL = /^(\([^)\s]{1,3}\)|[ㄱ-ㅎ]\.)\s*(.*)$/;

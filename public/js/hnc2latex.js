@@ -13,8 +13,9 @@ const ENV = { cases: 'cases', pmatrix: 'pmatrix', bmatrix: 'bmatrix', vmatrix: '
 const DELIM = { '{': '\\{', '}': '\\}', LBRACE: '\\{', RBRACE: '\\}', '(': '(', ')': ')', '[': '[', ']': ']', '|': '|', '.': '.' };
 const tok = s => (String(s).match(/"[^"]*"|[A-Za-z]+|\d+(?:\.\d+)?|<->|->|\+-|-\+|!=|<=|>=|\s+|[\s\S]/g) || []).filter(t => !/^\s+$/.test(t));
 
+const KW = new Set('over choose sqrt root of times div cdot leq geq neq sum prod int lim sin cos tan infty vec hat bar cases pmatrix bmatrix vmatrix matrix'.split(' '));
 export function hncToLatex(src) {
-  const T = tok(src); let i = 0;
+  const T = tok(src).map(t => /^[A-Za-z]+$/.test(t) && KW.has(t.toLowerCase()) ? t.toLowerCase() : t); let i = 0;
   const u = a => (a.g ? a.s.slice(1, -1) : a.s);
   function atom() {
     const t = T[i++]; if (t === undefined) return { s: '' };

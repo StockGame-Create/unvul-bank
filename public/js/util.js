@@ -93,7 +93,7 @@ export function fillSel(el, arr, ph, val = '') {
   el.innerHTML = (ph != null ? `<option value="">${esc(ph)}</option>` : '') + arr.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
   el.value = arr.map(String).includes(String(val)) ? String(val) : (ph != null ? '' : String(arr[0] ?? ''));
 }
-const render = x => { try { return globalThis.katex ? katex.renderToString(x, { throwOnError: false }) : esc(x); } catch { return esc(x); } };
+const render = x => { try { return globalThis.katex ? katex.renderToString(x, { throwOnError: false, strict: 'ignore' }) : esc(x); } catch { return esc(x); } };
 
 // 수식 정리: \( \)·\[ \]·$$ 는 $ 하나로 통일하고, $ 없이 그냥 적은 LaTeX(\frac, x^2, a_n …)는 $ 로 감싸 줘요.
 // 이미 $ 로 감싼 부분은 건드리지 않아요. 한글이나 줄바꿈을 만나면 수식이 끝난 것으로 봐요.
@@ -118,13 +118,28 @@ const fixMathRaw = t => String(t ?? '').replace(/\\\(|\\\)|\\\[|\\\]/g, '$').rep
 const WON = /[₩￦](?!\s*\d)/g; // "₩ 10,000" 같은 돈 표시(뒤에 숫자)는 건드리지 않아요
 const boxed = x => { const t = String(x).replace(/\\[ ,;:!]|[~`]/g, ' ').replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim(); return /[가-힣]/.test(t) ? `\\boxed{\\text{${t}}}` : `\\boxed{${t}}`; };
 const fixBoxes = m => m.replace(/(?<![\\A-Za-z])(?:BOX|box)\s*\{([^{}]*)\}/g, (_, x) => boxed(x)).replace(/(?<![\\A-Za-z])(?:BOX|box)\s*\(\s*([가-힣A-Za-z0-9])\s*\)/g, (_, x) => `\\boxed{\\text{(${x})}}`);
-export const repairMath = t => String(t ?? '').replace(WON, '\\').split(/(\$[^$]+\$)/).map(s => s.length > 2 && s[0] === '$' && s.endsWith('$') ? '$' + fixBoxes(s.slice(1, -1)) + '$' : s).join('');
+// 한글 수식에서 넘어온 OVER·SQRT를 LaTeX로 (대소문자 모두). 분수는 바로 앞·뒤 한 덩어리를 분자·분모로 봐요.
+const un = s => (s[0] === '{' && s.endsWith('}') ? s.slice(1, -1) : s);
+const OP = String.raw`(\{[^{}]*\}|\\[A-Za-z]+(?:\{[^{}]*\})*|[A-Za-z0-9.]+)`;
+const HOVER = new RegExp(`${OP}\\s*(?<![\\\\A-Za-z])(?:OVER|over)(?![A-Za-z])\\s*${OP}`);
+const fixHnc = m => {
+  m = m.replace(/(?<![\\A-Za-z])(?:SQRT|sqrt)(?=\s*\{)/g, '\\sqrt');
+  for (let prev; prev !== m; ) { prev = m; m = m.replace(HOVER, (_, a, b) => `\\frac{${un(a)}}{${un(b)}}`); }
+  return m;
+};
+// 수식 안의 한글은 \text{} 로 감싸요 (이미 \text{…} 안에 있는 건 그대로)
+const KO = /[가-힣ㄱ-ㅎㅏ-ㅣ]+(?:[ ]+[가-힣ㄱ-ㅎㅏ-ㅣ]+)*/g;
+const TXTCMD = /(\\(?:text|textrm|mathrm|mbox|operatorname)\s*\{[^{}]*\})/;
+const hangulText = m => m.split(TXTCMD).map((s, i) => i % 2 ? s : s.replace(KO, k => `\\text{${k}}`)).join('');
+const fixSeg = m => hangulText(fixHnc(fixBoxes(m)));
+export const repairMath = t => String(t ?? '').replace(WON, '\\').replace(/[⦁∙]/g, '·')
+  .split(/(\$[^$]+\$)/).map(s => s.length > 2 && s[0] === '$' && s.endsWith('$') ? '$' + fixSeg(s.slice(1, -1)) + '$' : s).join('');
 export const fixMath = t => repairMath(fixMathRaw(String(t ?? '').replace(WON, '\\')));
 export const repairFields = p => ({ ...p, body: repairMath(p.body), box: repairMath(p.box), answer: repairMath(p.answer), solution: repairMath(p.solution), choices: (p.choices || []).map(repairMath) });
 
 // ── 오류 코드: 001 = LaTeX 수식 오류 (KaTeX가 못 읽거나, ₩·한글 수식 문법이 그대로 남은 경우)
 export const ERR_NAMES = { '001': 'LaTeX 수식 오류' };
-const LEFTOVER = /(?<![\\A-Za-z])(?:LEFT|RIGHT|left|right|rpile|lpile|cpile|rarrow|larrow|over|BOX|box)(?![A-Za-z])/;
+const LEFTOVER = /(?<![\\A-Za-z])(?:LEFT|RIGHT|left|right|rpile|lpile|cpile|rarrow|larrow|over|OVER|CHOOSE|choose|SQRT|sqrt|BOX|box)(?![A-Za-z])/;
 export function latexIssues(raw) { // 저장된 글 그대로 검사해요 (자동 고침 전) → [{ seg, msg }]
   const t = String(raw ?? ''), out = [];
   if (/[₩￦](?!\s*\d)/.test(t)) out.push({ seg: '₩', msg: '백슬래시(\\) 자리에 원화 기호(₩)가 들어 있어요' });
