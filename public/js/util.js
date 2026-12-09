@@ -131,7 +131,9 @@ const fixHnc = m => {
 const KO = /[가-힣ㄱ-ㅎㅏ-ㅣ]+(?:[ ]+[가-힣ㄱ-ㅎㅏ-ㅣ]+)*/g;
 const TXTCMD = /(\\(?:text|textrm|mathrm|mbox|operatorname)\s*\{[^{}]*\})/;
 const hangulText = m => m.split(TXTCMD).map((s, i) => i % 2 ? s : s.replace(KO, k => `\\text{${k}}`)).join('');
-const fixSeg = m => hangulText(fixHnc(fixBoxes(m)));
+// \log \, _{2} \, 9 처럼 간격 명령(\, \; \: \! \ ) 바로 뒤에 첨자(_ ^)가 오면 KaTeX가 'Got group of unknown type' 오류를 내요 → 그 간격만 지워요
+const fixSpace = m => m.replace(/(?<!\\)(?:\\[,;:! ]\s*)+(?=[_^])/g, '');
+const fixSeg = m => hangulText(fixSpace(fixHnc(fixBoxes(m))));
 export const repairMath = t => String(t ?? '').replace(WON, '\\').replace(/[⦁∙]/g, '·')
   .split(/(\$[^$]+\$)/).map(s => s.length > 2 && s[0] === '$' && s.endsWith('$') ? '$' + fixSeg(s.slice(1, -1)) + '$' : s).join('');
 export const fixMath = t => repairMath(fixMathRaw(String(t ?? '').replace(WON, '\\')));

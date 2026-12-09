@@ -60,6 +60,8 @@ export function mountLibrary(root, o = {}) {
     [0, 1, 2, 3, 4].forEach(i => { a('c' + i).value = p.choices?.[i] || ''; }); a('ans').value = ''; a('sol').value = ''; a('msg').textContent = '';
   };
   const draft = () => ({ ...list[idx], body: a('body').value, box: a('box').value, choices: [0, 1, 2, 3, 4].map(i => a('c' + i).value), answer: a('ans').value, solution: a('sol').value });
+  const fill = r => { a('body').value = r.body ?? ''; a('box').value = r.box ?? ''; (r.choices || []).forEach((c, i) => { a('c' + i).value = c; }); a('ans').value = r.answer ?? ''; a('sol').value = r.solution ?? ''; };
+  const sameP = (p, r) => ['body', 'box', 'answer', 'solution'].every(k => String(p[k] ?? '') === String(r[k] ?? '')) && (r.choices || []).every((c, i) => String(p.choices?.[i] ?? '') === c);
   const admPv = () => { // 고치는 중인 내용을 위쪽 미리보기에 바로 보여 주고, 오류가 남았는지 알려 줘요
     const p = draft(), iss = [p.body, p.box, p.answer, p.solution, ...p.choices].flatMap(latexIssues);
     d('body').innerHTML = qHTML(p);
@@ -69,7 +71,12 @@ export function mountLibrary(root, o = {}) {
   const admAns = async p => { // 정답·풀이는 목록에 없어서 열 때 따로 받아 와요
     let x = answers.get(p.id);
     if (!x) { try { const r = await fetch(ANS + '?id=' + encodeURIComponent(p.id)); x = r.ok ? await r.json() : {}; if (r.ok) answers.set(p.id, x); } catch { x = {}; } }
-    if (list[idx] === p) { a('ans').value = x.answer || ''; a('sol').value = x.solution || ''; admPv(); }
+    if (list[idx] === p) {
+      a('ans').value = x.answer || ''; a('sol').value = x.solution || '';
+      const dr = draft(), r = repairFields(dr); // 열자마자 ₩·BOX·OVER·간격 오류를 자동으로 고쳐서 칸에 채워 둬요 (저장 전까지는 서버에 반영되지 않아요)
+      if (!sameP(dr, r)) { fill(r); a('msg').textContent = '자동으로 고쳐 채웠어요. 확인한 뒤 "고친 내용 저장"을 눌러 주세요'; }
+      admPv();
+    }
   };
   const tags = p => `<span class="tag subj">${esc(p.subject)}<small>${gradeOf(p.subject)}</small></span>${p.unit ? `<span class="tag unit">${esc(p.unit)}</span>` : ''}${p.topic ? `<span class="tag">${esc(p.topic)}</span>` : ''}
     <span class="tag d-${esc(p.difficulty)}">${ic('flame')}${esc(p.difficulty)}</span><span class="tag">${ic('calendar')}${p.year}</span>${p.source ? `<span class="src">${esc(p.source)}</span>` : ''}${o.admin && p.err?.includes('001') ? `<span class="tag warn">${ic('triangle-alert')}오류 001</span>` : ''}`;
@@ -101,7 +108,7 @@ export function mountLibrary(root, o = {}) {
     l('sets').hidden = lm; l('list').hidden = !lm; l('filters').hidden = !lm; l('crumb').hidden = !(set || onlyMarks || onlyErr); l('chips').hidden = !!set;
     l('chips').innerHTML = `<button type="button" class="chip-b ${subj ? '' : 'on'}" data-s="">전체 <b>${items.length}</b></button>` +
       [...SUBJECTS, ...new Set(items.map(p => p.subject).filter(s => s && !SUBJECTS.includes(s)))].map(s => `<button type="button" class="chip-b ${subj === s ? 'on' : ''}" data-s="${esc(s)}">${esc(s)}<b>${items.filter(p => p.subject === s).length}</b></button>`).join('');
-    if (set || onlyMarks || onlyErr) { const f = items.find(p => kOf(p) === set); l('crumb').innerHTML = `<button type="button" class="ghost sm" data-l="back">${ic('arrow-left')}자료실</button><b>${set && f ? (X ? esc(set) : esc(f.unit ? f.subject + ' · ' + f.unit : f.subject)) : (onlyErr ? '오류 001 · LaTeX 수식 오류' : '저장한 문제')}</b>${o.admin && X && set ? `<span class="sp"></span><button type="button" class="sm ghost danger" data-l="delset">${ic('trash-2')}이 시험 전체 삭제</button>` : ''}`; }
+    if (set || onlyMarks || onlyErr) { const f = items.find(p => kOf(p) === set); l('crumb').innerHTML = `<button type="button" class="ghost sm" data-l="back">${ic('arrow-left')}자료실</button><b>${set && f ? (X ? esc(set) : esc(f.unit ? f.subject + ' · ' + f.unit : f.subject)) : (onlyErr ? '오류 001 · LaTeX 수식 오류' : '저장한 문제')}</b>${o.admin && X && set ? `<span class="sp"></span><button type="button" class="sm" data-l="fixset" title="이 시험의 수식만 검사하고 자동으로 고쳐요">${ic('wand-sparkles')}이 시험 오류 고치기</button><button type="button" class="sm ghost danger" data-l="delset">${ic('trash-2')}이 시험 전체 삭제</button>` : ''}`; }
     l('marks').classList.toggle('on', onlyMarks); l('marks').setAttribute('aria-pressed', onlyMarks);
     if (!lm) { home(); l('more').parentElement.hidden = true; return icons(); }
     const scope = base().filter(p => !set || kOf(p) === set);
@@ -178,7 +185,6 @@ export function mountLibrary(root, o = {}) {
     a('subj').onchange = () => { fillSel(a('unit'), unitsOf(a('subj').value), a('subj').value ? '단원' : '과목 먼저'); fillSel(a('topic'), [], '소단원'); };
     a('unit').onchange = () => fillSel(a('topic'), topicsOf(a('subj').value, a('unit').value), '소단원');
     ['body', 'box', 'c0', 'c1', 'c2', 'c3', 'c4', 'ans', 'sol'].forEach(k => a(k).addEventListener('input', admPv));
-    const fill = r => { a('body').value = r.body ?? ''; a('box').value = r.box ?? ''; (r.choices || []).forEach((c, i) => { a('c' + i).value = c; }); a('ans').value = r.answer ?? ''; a('sol').value = r.solution ?? ''; };
     a('fixlocal').onclick = () => { fill(repairFields(draft())); const n = admPv().length; a('msg').textContent = n ? `자동으로 고쳤지만 ${n}곳이 아직 남았어요. 직접 고치거나 AI를 써 보세요` : '자동으로 고쳤어요. 확인한 뒤 저장하세요'; };
     a('ai').onclick = async () => { // 같은 문항의 수식을 AI가 다시 써요 (바로 저장하지 않고 칸에 채워 줘요)
       const p = draft(), hints = [p.body, p.box, p.answer, p.solution, ...p.choices].flatMap(latexIssues).slice(0, 6).map(x => `${x.seg}  ← ${x.msg}`);
@@ -203,22 +209,23 @@ export function mountLibrary(root, o = {}) {
       const p = list[idx]; if (!confirm('이 문항을 삭제할까요? 되돌릴 수 없어요.')) return;
       try { await api(o.api + '/delete', { method: 'POST', body: { ids: [p.id] } }); dlg.close(); await load(); toast('삭제했어요', 'info'); } catch (e) { toast(e.message, 'err'); }
     };
-    l('scan').onclick = async () => { // 모든 문항(정답·풀이 포함)을 검사해서 오류 001을 붙이고, ₩·BOX는 자동으로 고쳐요
+    const scanFix = async (src, bt) => { // src === null이면 전체, 문자열이면 그 시험(출처)만. 정답·풀이까지 검사해서 오류 001을 붙이고, ₩·BOX·OVER 등은 자동으로 고쳐요
       if (!globalThis.katex) return toast('수식 라이브러리를 아직 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요', 'err');
-      const bt = l('scan'); bt.disabled = true; toast('수식을 검사하는 중이에요…', 'info');
+      document.querySelectorAll('[data-l=scan],[data-l=fixset]').forEach(b => { b.disabled = true; }); toast('수식을 검사하는 중이에요…', 'info');
       try {
-        const all = (await api(o.api + '/full')).items, ups = []; let fixedN = 0, left = 0;
-        const same = (p, r) => ['body', 'box', 'answer', 'solution'].every(k => String(p[k] ?? '') === r[k]) && r.choices.every((c, i) => String(p.choices?.[i] ?? '') === c);
+        const all = (await api(o.api + '/full')).items.filter(p => src === null || (p.source || '') === src), ups = []; let fixedN = 0, left = 0;
         for (const p of all) {
-          const r = repairFields(p), fx = !same(p, r), err = latexErrors(r) || []; if (err.length) left++;
+          const r = repairFields(p), fx = !sameP(p, r), err = latexErrors(r) || []; if (err.length) left++;
           if (fx || err.join() !== (p.err || []).join()) { if (fx) fixedN++; ups.push({ id: p.id, err, ...(fx ? { body: r.body, box: r.box, choices: r.choices, answer: r.answer, solution: r.solution } : {}) }); }
         }
         for (let i = 0; i < ups.length; i += 50) await api(o.api + '/bulk', { method: 'POST', body: { updates: ups.slice(i, i + 50) } });
         answers.clear(); await load();
         toast(`${all.length}문항을 검사했어요 · 자동으로 고친 ${fixedN}문항 · 오류 001이 남은 ${left}문항`, left ? 'info' : 'ok');
       } catch (e) { toast(e.message, 'err'); }
-      bt.disabled = false;
+      document.querySelectorAll('[data-l=scan],[data-l=fixset]').forEach(b => { b.disabled = false; });
     };
+    l('scan').onclick = () => scanFix(null);
+    root.addEventListener('click', e => { if (e.target.closest('[data-l=fixset]')) scanFix(set === '출처 없음' ? '' : set); });
     root.addEventListener('click', async e => {
       if (!e.target.closest('[data-l=delset]')) return; const n = items.filter(p => kOf(p) === set).length;
       if (!confirm(`'${set}' 시험의 ${n}문항을 모두 삭제할까요? 되돌릴 수 없어요.`)) return;
