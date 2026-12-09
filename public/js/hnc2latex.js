@@ -24,6 +24,11 @@ export function hncToLatex(src) {
     if (ACC[t]) return { s: `${ACC[t]}{${u(atom())}}` };
     if (ENV[t] && T[i] === '{') return { s: `\\begin{${ENV[t]}} ${u(atom())} \\end{${ENV[t]}}` };
     if (t === '^' || t === '_') return { s: `${t}{${u(atom())}}` };
+    if (t === 'BOX' || t === 'box') { // 빈칸 상자: BOX{~ (가) ~}
+      const st = i, a = atom(), sl = T.slice(st, i);
+      if (sl.some(x => /[가-힣]/.test(x))) return { s: `\\boxed{\\text{${sl.filter(x => x !== '{' && x !== '}').map(x => x === '~' || x === '`' ? ' ' : x).join('').replace(/\s+/g, ' ').trim()}}}` };
+      return { s: `\\boxed{${u(a).replace(/\\[ ,;:!]/g, ' ').trim()}}` };
+    }
     if (PILE.has(t) && T[i] === '{') { i++; const inner = seq().replace(/&\s*&/g, '&'); return { s: `\\begin{matrix} ${inner} \\end{matrix}` }; } // 한글 수식의 rpile·lpile·cpile (한 칸에 쌓기, 행렬 모양)
     if (t === 'LEFT' || t === 'RIGHT' || t === 'left' || t === 'right') { const d = T[i++] ?? '.'; return { s: `\\${t.toLowerCase()}${DELIM[d] ?? d}` }; }
     if (t === 'rm' || t === 'it') return { s: '' };

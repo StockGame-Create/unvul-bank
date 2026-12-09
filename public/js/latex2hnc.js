@@ -9,7 +9,7 @@ const MAP = { cdot:'cdot', times:'times', div:'div', le:'leq', leq:'leq', ge:'ge
   partial:'partial', prime:"'", cup:'cup', cap:'cap', subset:'subset', supset:'supset', subseteq:'subseteq', supseteq:'supseteq', emptyset:'emptyset', varnothing:'emptyset',
   forall:'FORALL', exists:'exists', circ:'circ', quad:'~~', qquad:'~~~~', displaystyle:'', limits:'', nolimits:'', mid:'~|~', lvert:'|', rvert:'|',
   lfloor:'lfloor', rfloor:'rfloor', lceil:'lceil', rceil:'rceil' };
-const ACC = { vec:'vec', overrightarrow:'vec', hat:'hat', widehat:'hat', tilde:'tilde', widetilde:'tilde', overline:'overline', bar:'bar', underline:'underline', dot:'dot', ddot:'ddot', mathbf:'bold', boldsymbol:'bold', bm:'bold' };
+const ACC = { vec:'vec', overrightarrow:'vec', hat:'hat', widehat:'hat', tilde:'tilde', widetilde:'tilde', overline:'overline', bar:'bar', underline:'underline', dot:'dot', ddot:'ddot', mathbf:'bold', boldsymbol:'bold', bm:'bold', boxed:'BOX' };
 const TXT = 'text|textrm|mathrm|mbox|operatorname|mathbb';
 const known = n => GREEK.includes(n) || GREEK.includes(n.toLowerCase()) || Object.hasOwn(MAP, n);
 

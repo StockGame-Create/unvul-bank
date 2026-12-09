@@ -90,7 +90,7 @@ async function library(env, users) {
 }
 
 // ── 평가원·교육청 자료: 관리자만 올리고·고치고·지워요. 열람은 로그인한 누구나. 정답·풀이는 학생이 "확인"을 누를 때만 따로 내려보내요.
-const XNAME = 'exams', DIFF = ['하', '중', '상', '최상'];
+const XNAME = 'exams', DIFF = ['하', '중', '상', '최상'], ERRS = ['001']; // 오류 코드: 001 = LaTeX 수식 오류
 let XL = { at: 0, items: [], ans: new Map() };
 const str = (v, n) => String(v ?? '').slice(0, n);
 const intIn = (v, a, b) => Number.isInteger(v) && v >= a && v <= b ? v : null;
@@ -101,14 +101,26 @@ function cleanX(p) { // 관리자가 보낸 문항을 검사·정리 (필수: �
   if (!body || !subject || !year || !difficulty) return null;
   return { id: crypto.randomUUID(), subject, unit: str(p.unit, 40), topic: str(p.topic, 40), difficulty, year, source: str(p.source, 120).trim(), number: intIn(p.number, 1, 999),
     type: p.type === '단답형' ? '단답형' : '객관식', points: intIn(p.points, 1, 20), body, box: str(p.box, 4000), choices: Array.isArray(p.choices) ? p.choices.slice(0, 5).map(c => str(c, 500)) : [],
-    image: /^data:image\/(jpeg|png|webp);base64,/.test(p.image || '') && p.image.length < 600000 ? p.image : '', answer: str(p.answer, 500).trim(), solution: str(p.solution, 8000), updatedAt: Date.now() };
+    image: /^data:image\/(jpeg|png|webp);base64,/.test(p.image || '') && p.image.length < 600000 ? p.image : '', answer: str(p.answer, 500).trim(), solution: str(p.solution, 8000), err: Array.isArray(p.err) ? p.err.filter(c => ERRS.includes(c)) : [], updatedAt: Date.now() };
+}
+function applyX(q, b) { // 관리자가 보낸 수정 내용을 문항에 반영 (보낸 항목만)
+  if (typeof b.subject === 'string' && b.subject.trim()) q.subject = str(b.subject, 40).trim();
+  if (typeof b.unit === 'string') q.unit = str(b.unit, 40); if (typeof b.topic === 'string') q.topic = str(b.topic, 40);
+  if (DIFF.includes(b.difficulty)) q.difficulty = b.difficulty; if (intIn(b.year, 1990, 2100)) q.year = b.year;
+  if (typeof b.source === 'string') q.source = str(b.source, 120).trim();
+  if (typeof b.body === 'string' && b.body.trim()) q.body = str(b.body, 8000);
+  if (typeof b.box === 'string') q.box = str(b.box, 4000);
+  if (Array.isArray(b.choices)) q.choices = b.choices.slice(0, 5).map(c => str(c, 500));
+  if (typeof b.answer === 'string') q.answer = str(b.answer, 500).trim(); if (typeof b.solution === 'string') q.solution = str(b.solution, 8000);
+  if (Array.isArray(b.err)) q.err = b.err.filter(c => ERRS.includes(c));
+  q.updatedAt = Date.now();
 }
 async function examLib(env) {
   if (Date.now() - XL.at < 60000) return XL;
   const c = await load(env, XNAME), list = Array.isArray(c.data) ? c.data : [], items = [], ans = new Map();
   for (const p of list) {
     items.push({ id: p.id, subject: p.subject, unit: p.unit || '', topic: p.topic || '', difficulty: p.difficulty, year: p.year, source: p.source || '', type: p.type, points: p.points ?? null, body: p.body, box: p.box || '',
-      choices: p.choices || [], image: p.image || '', number: p.number ?? null, by: '', t: p.updatedAt || 0 });
+      choices: p.choices || [], image: p.image || '', number: p.number ?? null, err: p.err || [], by: '', t: p.updatedAt || 0 });
     ans.set(p.id, { answer: p.answer || '', solution: p.solution || '' });
   }
   items.sort((a, b) => b.year - a.year || a.source.localeCompare(b.source) || (a.number || 0) - (b.number || 0));
@@ -198,6 +210,7 @@ export default {
         if (act === 'list' && req.method === 'GET') return J({ items: (await examLib(env)).items });
         if (act === 'answer' && req.method === 'GET') { const x = (await examLib(env)).ans.get(url.searchParams.get('id') || ''); return x ? J(x) : J({ error: '문항을 찾을 수 없어요' }, 404); }
         if (role !== 'admin') return J({ error: 'forbidden' }, 403);
+        if (act === 'full' && req.method === 'GET') { const c = await load(env, XNAME); return J({ items: Array.isArray(c.data) ? c.data : [] }); } // 관리자: 정답·풀이까지 모두 (수식 검사용)
         if (req.method !== 'POST') return J({ error: 'method' }, 405);
         const b = await req.json().catch(() => ({}));
         if (act === 'add') {
@@ -209,16 +222,12 @@ export default {
           }));
         }
         if (act === 'patch') {
-          const id = String(b.id || ''), info = await mutateX(env, list => {
-            const q = list.find(x => x.id === id); if (!q) return { list, info: { ok: false }, skip: true };
-            if (typeof b.subject === 'string' && b.subject.trim()) q.subject = str(b.subject, 40).trim();
-            if (typeof b.unit === 'string') q.unit = str(b.unit, 40); if (typeof b.topic === 'string') q.topic = str(b.topic, 40);
-            if (DIFF.includes(b.difficulty)) q.difficulty = b.difficulty; if (intIn(b.year, 1990, 2100)) q.year = b.year;
-            if (typeof b.source === 'string') q.source = str(b.source, 120).trim();
-            if (typeof b.answer === 'string') q.answer = str(b.answer, 500).trim(); if (typeof b.solution === 'string') q.solution = str(b.solution, 8000);
-            q.updatedAt = Date.now(); return { list, info: { ok: true } };
-          });
+          const id = String(b.id || ''), info = await mutateX(env, list => { const q = list.find(x => x.id === id); if (!q) return { list, info: { ok: false }, skip: true }; applyX(q, b); return { list, info: { ok: true } }; });
           return info.ok ? J({ ok: true }) : J({ error: '문항을 찾을 수 없어요' }, 404);
+        }
+        if (act === 'bulk') { // 여러 문항을 한 번에 (수식 검사 결과·자동 고침 저장용, 100개까지)
+          const ups = Array.isArray(b.updates) ? b.updates.slice(0, 100) : []; if (!ups.length) return J({ error: 'bad request' }, 400);
+          return J(await mutateX(env, list => { const byId = new Map(list.map(q => [q.id, q])); let updated = 0; for (const u of ups) { const q = byId.get(String(u?.id)); if (q) { applyX(q, u); updated++; } } return { list, info: { updated }, skip: !updated }; }));
         }
         if (act === 'delete') {
           const ids = new Set(Array.isArray(b.ids) ? b.ids.map(String) : []), src = typeof b.source === 'string' ? b.source : null;

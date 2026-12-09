@@ -1,5 +1,5 @@
 // 문제 업로드: 사진·PDF → AI가 문항 추출(OCR) → 필수 항목 확인 → 저장(곧바로 서버에 반영)
-import { $, esc, math, fillSel, SUBJECTS, DIFFS, unitsOf, topicsOf, UNIT_LABELS, parseLabel, missing, api, toast } from './util.js';
+import { $, esc, math, fillSel, SUBJECTS, DIFFS, unitsOf, topicsOf, UNIT_LABELS, parseLabel, missing, api, toast, repairMath, latexErrors } from './util.js';
 import { ic, icons } from './icons.js';
 import * as store from './store.js';
 import { guessTopic } from './topic.js';
@@ -77,7 +77,13 @@ async function handle(files) {
   busy = false; $('#drop').classList.remove('busy'); render();
 }
 
-const eff = c => ({ ...c.p, year: c.p.year || +$('#upYear').value || null, source: c.p.source || $('#upSrc').value.trim(), type: c.p.choices?.some(Boolean) ? '객관식' : '단답형' });
+// 저장 직전에 ₩·BOX 같은 흔한 수식 오류를 자동으로 고치고, 그래도 남은 수식 오류에는 오류 코드 001을 붙여요
+const eff = c => {
+  const p = c.p, q = { ...p, body: repairMath(p.body), box: repairMath(p.box), answer: repairMath(p.answer), solution: repairMath(p.solution), choices: (p.choices || []).map(repairMath),
+    year: p.year || +$('#upYear').value || null, source: p.source || $('#upSrc').value.trim(), type: p.choices?.some(Boolean) ? '객관식' : '단답형' };
+  return { ...q, err: latexErrors(q) || [] };
+};
+const errTag = c => eff(c).err.length ? `<span class="tag warn" title="수식을 LaTeX로 읽지 못했어요. 저장한 뒤 관리자 도구에서 고칠 수 있어요">${ic('triangle-alert')}오류 001</span>` : '';
 const cardHTML = (c, i) => `<div class="uc" data-i="${i}">
   <div class="uc-h"><label class="agree"><input type="checkbox" data-k="want"> 문항 ${i + 1}</label><span class="uc-w"></span><span class="sp"></span>
     <button type="button" class="sm ghost danger" data-rm>${ic('trash-2')}빼기</button></div>
@@ -127,8 +133,8 @@ function paintAll() {
     el.classList.toggle('off', !on);
     el.querySelectorAll('[data-req]').forEach(l => l.classList.toggle('bad', keys.has(l.dataset.req)));
     const cb_ = el.querySelector('[data-k=want]'); cb_.disabled = !!m.length; cb_.checked = on;
-    el.querySelector('.uc-w').innerHTML = m.length ? `<span class="tag warn">${ic('triangle-alert')}필수 항목: ${m.map(x => x.label).join(', ')}</span>`
-      : c.dup ? `<span class="tag warn">${ic('copy')}이미 있는 문항일 수 있어요</span>` : `<span class="tag ok">${ic('circle-check')}저장할 수 있어요</span>`;
+    el.querySelector('.uc-w').innerHTML = errTag(c) + (m.length ? `<span class="tag warn">${ic('triangle-alert')}필수 항목: ${m.map(x => x.label).join(', ')}</span>`
+      : c.dup ? `<span class="tag warn">${ic('copy')}이미 있는 문항일 수 있어요</span>` : `<span class="tag ok">${ic('circle-check')}저장할 수 있어요</span>`);
   });
   icons();
   $('#upSave').disabled = !ok || !$('#upAgree').checked; $('#upSave').innerHTML = `${ic('cloud-upload')}${ok}문항 저장`;

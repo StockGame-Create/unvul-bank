@@ -102,7 +102,8 @@ const RUN = /[ -#%-~]+/g;                                     // 한글·줄바�
 const TRIG = /\\[a-zA-Z]+|[\^_]\s*[{A-Za-z0-9\\]/;             // LaTeX 명령이나 첨자가 있으면 수식으로 봄
 const wrapRuns = s => s.replace(RUN, r => {
   if (!TRIG.test(r)) return r;
-  const [, a, b, c] = /^(\s*)([\s\S]*?)([\s.,;:?!]*)$/.exec(r); // 앞뒤 공백·문장부호는 수식 밖에 둠
+  let [, a, b, c] = /^(\s*)([\s\S]*?)([\s.,;:?!]*)$/.exec(r); // 앞뒤 공백·문장부호는 수식 밖에 둠
+  if (b.endsWith('\\') && c) { b += c[0]; c = c.slice(1); } // 수식 끝의 \, \; \: 는 한 덩어리 (쉼표만 떼어 내면 \ 만 남아 오류가 나요)
   return b ? `${a}$${b}$${c}` : r;
 });
 const wrapPlain = s => {
@@ -110,8 +111,45 @@ const wrapPlain = s => {
   for (const m of s.matchAll(ENV)) { out += wrapRuns(s.slice(last, m.index)) + `$${m[0]}$`; last = m.index + m[0].length; }
   return out + wrapRuns(s.slice(last));
 };
-export const fixMath = t => String(t ?? '').replace(/\\\(|\\\)|\\\[|\\\]/g, '$').replace(/\$\$([^$]+)\$\$/g, '$$$1$$')
+const fixMathRaw = t => String(t ?? '').replace(/\\\(|\\\)|\\\[|\\\]/g, '$').replace(/\$\$([^$]+)\$\$/g, '$$$1$$')
   .split(/(\$[^$]+\$)/).map(s => s.length > 2 && s.startsWith('$') && s.endsWith('$') ? s : wrapPlain(s)).join('');
+
+// ── 수식 자동 고침: ₩(원화 기호)가 백슬래시 자리에 들어간 것, 한글 수식의 BOX 빈칸(BOX{~(가)~}, box (가))을 \boxed 로
+const WON = /[₩￦](?!\s*\d)/g; // "₩ 10,000" 같은 돈 표시(뒤에 숫자)는 건드리지 않아요
+const boxed = x => { const t = String(x).replace(/\\[ ,;:!]|[~`]/g, ' ').replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim(); return /[가-힣]/.test(t) ? `\\boxed{\\text{${t}}}` : `\\boxed{${t}}`; };
+const fixBoxes = m => m.replace(/(?<![\\A-Za-z])(?:BOX|box)\s*\{([^{}]*)\}/g, (_, x) => boxed(x)).replace(/(?<![\\A-Za-z])(?:BOX|box)\s*\(\s*([가-힣A-Za-z0-9])\s*\)/g, (_, x) => `\\boxed{\\text{(${x})}}`);
+export const repairMath = t => String(t ?? '').replace(WON, '\\').split(/(\$[^$]+\$)/).map(s => s.length > 2 && s[0] === '$' && s.endsWith('$') ? '$' + fixBoxes(s.slice(1, -1)) + '$' : s).join('');
+export const fixMath = t => repairMath(fixMathRaw(String(t ?? '').replace(WON, '\\')));
+export const repairFields = p => ({ ...p, body: repairMath(p.body), box: repairMath(p.box), answer: repairMath(p.answer), solution: repairMath(p.solution), choices: (p.choices || []).map(repairMath) });
+
+// ── 오류 코드: 001 = LaTeX 수식 오류 (KaTeX가 못 읽거나, ₩·한글 수식 문법이 그대로 남은 경우)
+export const ERR_NAMES = { '001': 'LaTeX 수식 오류' };
+const LEFTOVER = /(?<![\\A-Za-z])(?:LEFT|RIGHT|left|right|rpile|lpile|cpile|rarrow|larrow|over|BOX|box)(?![A-Za-z])/;
+export function latexIssues(raw) { // 저장된 글 그대로 검사해요 (자동 고침 전) → [{ seg, msg }]
+  const t = String(raw ?? ''), out = [];
+  if (/[₩￦](?!\s*\d)/.test(t)) out.push({ seg: '₩', msg: '백슬래시(\\) 자리에 원화 기호(₩)가 들어 있어요' });
+  if (!globalThis.katex) return out;
+  for (const s of fixMathRaw(t).split(/(\$[^$]+\$)/)) {
+    if (!(s.length > 2 && s[0] === '$' && s.endsWith('$'))) continue;
+    const m = s.slice(1, -1);
+    if (LEFTOVER.test(m.replace(/\\text\{[^}]*\}/g, ''))) { out.push({ seg: m.slice(0, 60), msg: '한글 수식 문법이 그대로 남아 있어요' }); continue; }
+    try { katex.renderToString(m, { throwOnError: true, strict: 'ignore' }); } catch (e) { out.push({ seg: m.slice(0, 60), msg: String(e.message || e).replace(/^KaTeX parse error:\s*/, '').slice(0, 90) }); }
+  }
+  return out;
+}
+const errMemo = new Map();
+export function latexErrors(p) { // ['001'] | [] | null(수식 라이브러리를 아직 못 불러옴)
+  if (!globalThis.katex) return null;
+  const texts = [p.body, p.box, p.answer, p.solution, ...(p.choices || [])], key = texts.join('\u0001');
+  if (!errMemo.has(key)) { if (errMemo.size > 3000) errMemo.clear(); errMemo.set(key, texts.some(x => latexIssues(x).length) ? ['001'] : []); }
+  return errMemo.get(key);
+}
+// 조건 박스를 항목별로 줄 나누기: "ㄱ. … ㄴ. … ㄷ. …" · "(가) … (나) …" 가 한 줄에 이어 붙어 있으면 줄을 바꿔요
+export const itemize = t => String(t ?? '').split(/\r?\n/).map(l => {
+  if (/(^|\s)ㄱ\.\s/.test(l)) l = l.replace(/\s+(?=[ㄴㄷㄹㅁㅂ]\.\s)/g, '\n');
+  if (/^\s*\(가\)\s/.test(l)) l = l.replace(/\s+(?=\((?:나|다|라|마)\)\s)/g, '\n');
+  return l;
+}).join('\n');
 
 export const math = t => fixMath(t).split(/(\$[^$]+\$)/).map(s =>
   s.length > 2 && s.startsWith('$') && s.endsWith('$') ? render(s.slice(1, -1)) : esc(s).replace(/\n/g, '<br>')).join('');

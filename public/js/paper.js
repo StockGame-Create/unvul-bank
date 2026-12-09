@@ -1,12 +1,16 @@
 // 실제 시험지(수능 문제지) 모양으로 문항을 그리고, A4 2단 쪽으로 나눠요.
-import { esc } from './util.js';
+import { esc, fixMath, itemize } from './util.js';
 export const MM = 96 / 25.4, CIRC = ['①', '②', '③', '④', '⑤'];
 // 시험지 수식: 한글(HWP)처럼 분수·lim을 본문 크기 그대로(디스플레이 스타일) 그려요
 const kx = x => { try { return katex.renderToString('\\displaystyle ' + x, { throwOnError: false }); } catch { return esc(x); } };
-export const math = t => String(t ?? '').split(/(\$[^$]+\$)/).map(s => s.length > 2 && s[0] === '$' && s.endsWith('$') && globalThis.katex ? kx(s.slice(1, -1)) : esc(s).replace(/\n/g, '<br>')).join('');
+export const math = t => fixMath(t).split(/(\$[^$]+\$)/).map(s => s.length > 2 && s[0] === '$' && s.endsWith('$') && globalThis.katex ? kx(s.slice(1, -1)) : esc(s).replace(/\n/g, '<br>')).join('');
 // 조건 박스: (가)(나) 라벨은 왼쪽, 이어지는 줄은 글자에 맞춰 들여써요
-const boxHTML = t => String(t).split(/\r?\n/).map(l => { const m = /^\s*(\([^)\s]{1,3}\))\s*(.*)$/.exec(l);
-  return m ? `<div class="pp-i"><span class="pp-lb">${esc(m[1])}</span><span class="pp-ic">${math(m[2])}</span></div>` : `<div class="pp-i c"><span class="pp-ic">${math(l)}</span></div>`; }).join('');
+const TITLE = /^[<〈《]\s*보\s*기\s*[>〉》]$/, LABEL = /^(\([^)\s]{1,3}\)|[ㄱ-ㅎ]\.)\s*(.*)$/;
+const boxWrap = t => {
+  const ls = itemize(t).split(/\r?\n/).map(l => l.trim()).filter(Boolean), title = ls.length && TITLE.test(ls[0]) ? ls.shift() : '', labeled = ls.some(l => LABEL.test(l));
+  const rows = ls.map(l => { const m = LABEL.exec(l); return m ? `<div class="pp-i"><span class="pp-lb">${esc(m[1])}</span><span class="pp-ic">${math(m[2])}</span></div>` : `<div class="pp-i${labeled ? ' c' : ''}"><span class="pp-ic">${math(l)}</span></div>`; }).join('');
+  return `<div class="pp-box${title ? ' has-t' : ''}">${title ? '<div class="pp-bt">&lt;보 기&gt;</div>' : ''}${rows}</div>`;
+};
 const plain = s => String(s || '').replace(/\\[a-z]+|[${}^_]/g, '');
 const chHTML = p => {
   const c = (p.choices || []).map((v, i) => v ? [i, v] : null).filter(Boolean); if (!c.length) return '';
@@ -16,7 +20,7 @@ const chHTML = p => {
 // 문항 한 개. n이 null이면 번호 없이(카드·보기 창), label은 "5지선다형"/"단답형" 상자
 export const qHTML = (p, n = null, o = {}) => `<div class="pp-q">${o.label ? `<div class="pp-lab">${o.label}</div>` : ''}
   <div class="pp-row">${n != null ? `<b class="pp-n">${n}.</b>` : p.number ? `<b class="pp-n">${p.number}.</b>` : ''}<div class="pp-t">${math(p.body)}${o.pts !== false && p.points ? ` <span class="pp-p">[${p.points}점]</span>` : ''}</div></div>
-  ${p.box ? `<div class="pp-box">${boxHTML(p.box)}</div>` : ''}${p.image ? `<img class="pp-img" src="${esc(p.image)}" alt="문항 그림">` : ''}${chHTML(p)}</div>`;
+  ${p.box ? boxWrap(p.box) : ''}${p.image ? `<img class="pp-img" src="${esc(p.image)}" alt="문항 그림">` : ''}${chHTML(p)}</div>`;
 
 const isS = p => p.type === '단답형';
 // o: { title, period, area, sub, pts, gap(mm) } → 쪽 HTML 문자열

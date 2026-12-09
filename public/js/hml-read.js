@@ -28,14 +28,16 @@ const listOf = n => kids(n, 'PARALIST')[0] || n;
 
 // 표 → 셀 글 목록. 선지가 표로 되어 있으면(①|…|②|…) 'choices', 아니면 보기·조건 상자로 'box'
 // (셀 안의 문단만 읽어요. 수식·그림 개체 속 숨은 캡션 문단은 건너뛰어요)
-const cellText = c => paras(listOf(c)).map(p => p.text).filter(Boolean).join(' ');
+const cellLines = c => paras(listOf(c)).flatMap(p => p.text.split('\n')).map(s => s.trim()).filter(Boolean);
 function readTable(t) {
-  const rows = kids(t, 'ROW').map(r => kids(r, 'CELL').map(cellText).filter(Boolean)).filter(r => r.length);
-  const cells = rows.flat(), text = cells.join(' ').trim();
+  const rows = kids(t, 'ROW').map(r => kids(r, 'CELL').map(cellLines).filter(c => c.length)).filter(r => r.length);
+  const cells = rows.flat().map(c => c.join(' ')), text = cells.join(' ').trim();
   if (!text || (text.length < 80 && HEAD_NOISE.test(text)) || /\((?:빠른\s*정답|해설)\)/.test(text)) return null;
   if (/①/.test(text) && /⑤/.test(text)) return { kind: 'choices', text, cells: cells.length };
-  return { kind: 'box', text: rows.map(r => r.join('  ')).join('\n'), cells: cells.length }; // 같은 줄의 셀은 공백으로, 줄은 줄바꿈으로
+  // 칸이 하나인 줄은 문단마다 한 줄(ㄱ. ㄴ. ㄷ.이 줄별로 나뉘게), 칸이 여럿인 줄은 공백으로 이어요
+  return { kind: 'box', text: rows.flatMap(r => r.length === 1 ? r[0] : [r.map(c => c.join(' ')).join('  ')]).join('\n'), cells: cells.length };
 }
+const cellText = c => cellLines(c).join(' ');
 
 const POINT = /\[\s*(\d+(?:\.\d+)?)\s*점\s*\]/;
 function parseChoices(lines) {
