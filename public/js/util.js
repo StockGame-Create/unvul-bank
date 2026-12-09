@@ -131,8 +131,8 @@ const fixHnc = m => {
 const KO = /[가-힣ㄱ-ㅎㅏ-ㅣ]+(?:[ ]+[가-힣ㄱ-ㅎㅏ-ㅣ]+)*/g;
 const TXTCMD = /(\\(?:text|textrm|mathrm|mbox|operatorname)\s*\{[^{}]*\})/;
 const hangulText = m => m.split(TXTCMD).map((s, i) => i % 2 ? s : s.replace(KO, k => `\\text{${k}}`)).join('');
-// \log \, _{2} \, 9 처럼 간격 명령(\, \; \: \! \ ) 바로 뒤에 첨자(_ ^)가 오면 KaTeX가 'Got group of unknown type' 오류를 내요 → 그 간격만 지워요
-const fixSpace = m => m.replace(/(?<!\\)(?:\\[,;:! ]\s*)+(?=[_^])/g, '');
+// \log \, _{2} \, 9 처럼 간격 명령(\, \; \: \! \ ) 바로 뒤에 첨자(_ ^ ')가 오면 KaTeX가 'Got group of unknown type' 오류를 내요 → 그 간격만 지워요
+const fixSpace = m => m.replace(/(?<!\\)(?:\\[,;:! ]\s*)+(?=[_^'])/g, '');
 // 미분 기호: f^{\prime}, f^\prime, f′, f^{'} → f' (f^{\prime}^{2} 같은 'Double superscript' 오류도 같이 사라져요)
 const fixPrime = m => m.replace(/\^\s*(?:\{\s*((?:\\prime\s*|'\s*)+)\}|\\prime(?![A-Za-z]))/g, (s, g) => "'".repeat((((g || s).match(/\\prime|'/g)) || []).length || 1))
   .replace(/′/g, "'").replace(/″/g, "''").replace(/\\prime(?![A-Za-z])/g, "'");
