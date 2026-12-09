@@ -49,8 +49,8 @@ function wid(s) {
     else if (OPS.has(t)) w += U;
     else if (KW.test(t)) w += .55 * t.length * U;
     else if (GREEKW.has(t)) w += .7 * U;
-    else if (/^[A-Z]{3,}$/.test(t)) w += .8 * U;
-    else if (/^[A-Za-z]+$/.test(t)) w += .55 * t.length * U;
+    else if (/^(LBRACE|RBRACE|INF|BOX|DOTS)$/.test(t)) w += .8 * U;
+    else if (/^[A-Za-z]+$/.test(t)) { for (const c of t) w += (c >= 'A' && c <= 'Z' ? .72 : .52) * U; } // 기울임 글자: 대문자(PQR)는 소문자보다 넓어요
     else if (/^\d/.test(t)) w += .5 * t.length * U;
     else w += .45 * U;
   }
