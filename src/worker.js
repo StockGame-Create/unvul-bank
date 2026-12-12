@@ -63,7 +63,7 @@ const roleOf = (env, email, u) => { const e = email.toLowerCase(); return e === 
 const NOUNIT = new Set(['기타']); // 단원이 없는 과목 (미적분Ⅱ·기하도 이제 단원이 있어요)
 const BASE = new Set(["공통수학1", "공통수학2", "대수", "미적분Ⅰ", "확률과 통계", "미적분Ⅱ", "기하", "기타"]); // 기본 과목. 그 밖의 과목은 선생님이 직접 추가한 것이라 단원이 없어도 돼요
 const unitOk = p => p.unit || NOUNIT.has(p.subject) || !BASE.has(p.subject);
-const done = p => p && !p.deleted && typeof p.subject === 'string' && p.subject && typeof p.unit === 'string' && unitOk(p) && p.difficulty &&
+const done = p => p && !p.deleted && !p.fromExam && typeof p.subject === 'string' && p.subject && typeof p.unit === 'string' && unitOk(p) && p.difficulty &&
   Number.isInteger(p.year) && String(p.body || '').trim(); // 정답·풀이는 선택
 async function library(env, users) {
   if (Date.now() - LIB.at < 60000) return LIB;
@@ -209,6 +209,11 @@ export default {
         const act = p.slice(10);
         if (act === 'list' && req.method === 'GET') return J({ items: (await examLib(env)).items });
         if (act === 'answer' && req.method === 'GET') { const x = (await examLib(env)).ans.get(url.searchParams.get('id') || ''); return x ? J(x) : J({ error: '문항을 찾을 수 없어요' }, 404); }
+        if (act === 'export' && req.method === 'POST') { // 선생님·관리자: 고른 문항을 정답·풀이까지 받아 '내 문항'으로 가져가기
+          if (role === 'student') return J({ error: 'teacher only' }, 403);
+          const b = await req.json().catch(() => ({})), ids = Array.isArray(b.ids) ? b.ids.slice(0, 300).map(String) : [], x = await examLib(env), m = new Map(x.items.map(q => [q.id, q]));
+          return J({ items: ids.map(id => m.has(id) ? { ...m.get(id), ...x.ans.get(id) } : null).filter(Boolean) });
+        }
         if (role !== 'admin') return J({ error: 'forbidden' }, 403);
         if (act === 'full' && req.method === 'GET') { const c = await load(env, XNAME); return J({ items: Array.isArray(c.data) ? c.data : [] }); } // 관리자: 정답·풀이까지 모두 (수식 검사용)
         if (req.method !== 'POST') return J({ error: 'method' }, 405);

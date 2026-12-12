@@ -51,7 +51,7 @@ export function mountLibrary(root, o = {}) {
       <span class="lbl">먼저 직접 풀어 본 뒤 눌러 보세요.</span></div><div data-d="ans" hidden></div></div>
     ${admHTML}
     <div class="foot"><button type="button" class="ghost" data-d="prev">${ic('chevron-left')}이전</button><span class="sp"></span><span class="lbl" data-d="pos"></span><span class="sp"></span>
-      <button type="button" data-d="hw" title="이 문항을 한글 파일로">${ic('file-down')}HWPX</button><button type="button" class="ghost" data-d="next">다음${ic('chevron-right')}</button></div>`;
+      ${o.onImport ? `<button type="button" data-d="imp" title="이 문항을 내 문항으로 복사해요">${ic('folder-down')}내 문항으로</button>` : ''}<button type="button" data-d="hw" title="이 문항을 한글 파일로">${ic('file-down')}HWPX</button><button type="button" class="ghost" data-d="next">다음${ic('chevron-right')}</button></div>`;
   document.body.append(dlg);
   const l = k => root.querySelector(`[data-l=${k}]`), d = k => dlg.querySelector(`[data-d=${k}]`), a = k => dlg.querySelector(`[data-a=${k}]`);
   const admFill = p => {
@@ -109,7 +109,7 @@ export function mountLibrary(root, o = {}) {
     l('sets').hidden = lm; l('list').hidden = !lm; l('filters').hidden = !lm; l('crumb').hidden = !(set || onlyMarks || onlyErr); l('chips').hidden = !!set;
     l('chips').innerHTML = `<button type="button" class="chip-b ${subj ? '' : 'on'}" data-s="">전체 <b>${items.length}</b></button>` +
       [...SUBJECTS, ...new Set(items.map(p => p.subject).filter(s => s && !SUBJECTS.includes(s)))].map(s => `<button type="button" class="chip-b ${subj === s ? 'on' : ''}" data-s="${esc(s)}">${esc(s)}<b>${items.filter(p => p.subject === s).length}</b></button>`).join('');
-    if (set || onlyMarks || onlyErr) { const f = items.find(p => kOf(p) === set); l('crumb').innerHTML = `<button type="button" class="ghost sm" data-l="back">${ic('arrow-left')}자료실</button><b>${set && f ? (X ? esc(set) : esc(f.unit ? f.subject + ' · ' + f.unit : f.subject)) : (onlyErr ? `오류 ${onlyErr} · ${ERR_NAMES[onlyErr] || ''}` : '저장한 문제')}</b>${o.admin && X && set ? `<span class="sp"></span><button type="button" class="sm" data-l="fixset" title="이 시험의 수식만 검사하고 자동으로 고쳐요">${ic('wand-sparkles')}이 시험 오류 고치기</button><button type="button" class="sm ghost danger" data-l="delset">${ic('trash-2')}이 시험 전체 삭제</button>` : ''}`; }
+    if (set || onlyMarks || onlyErr) { const f = items.find(p => kOf(p) === set); l('crumb').innerHTML = `<button type="button" class="ghost sm" data-l="back">${ic('arrow-left')}자료실</button><b>${set && f ? (X ? esc(set) : esc(f.unit ? f.subject + ' · ' + f.unit : f.subject)) : (onlyErr ? `오류 ${onlyErr} · ${ERR_NAMES[onlyErr] || ''}` : '저장한 문제')}</b>${o.onImport && (set || onlyMarks) ? `<span class="sp"></span><button type="button" class="sm primary" data-l="impall" title="지금 보이는 문항을 모두 내 문항으로 복사해요">${ic('folder-down')}보이는 문항 내 문항으로 가져오기</button>` : ''}${o.admin && X && set ? `<span class="sp"></span><button type="button" class="sm" data-l="fixset" title="이 시험의 수식만 검사하고 자동으로 고쳐요">${ic('wand-sparkles')}이 시험 오류 고치기</button><button type="button" class="sm ghost danger" data-l="delset">${ic('trash-2')}이 시험 전체 삭제</button>` : ''}`; }
     l('marks').classList.toggle('on', onlyMarks); l('marks').setAttribute('aria-pressed', onlyMarks);
     if (!lm) { home(); l('more').parentElement.hidden = true; return icons(); }
     const scope = base().filter(p => !set || kOf(p) === set);
@@ -157,6 +157,18 @@ export function mountLibrary(root, o = {}) {
     btn.disabled = false; icons();
   }
 
+  async function importItems(arr, btn) { // 평가원·교육청 문항을 내 문항으로 복사 (정답·풀이 포함, 이미 있는 문항은 건너뜀)
+    if (!arr.length) return toast('가져올 문항이 없어요', 'info');
+    if (arr.length > 1 && !confirm(`${arr.length}문항을 내 문항으로 가져올까요?`)) return;
+    if (btn) btn.disabled = true;
+    try {
+      const got = [];
+      for (let i = 0; i < arr.length; i += 100) got.push(...(await api(o.api + '/export', { method: 'POST', body: { ids: arr.slice(i, i + 100).map(p => p.id) } })).items);
+      const r = await o.onImport(got);
+      toast(r.added ? `${r.added}문항을 내 문항으로 가져왔어요${r.skipped ? ` (이미 있는 ${r.skipped}문항은 건너뜀)` : ''}` : '이미 모두 내 문항에 있어요', r.added ? 'ok' : 'info');
+    } catch (e) { toast(e.message, 'err'); }
+    if (btn) btn.disabled = false;
+  }
   root.addEventListener('input', e => { if (e.target.dataset.l) { page = 1; draw(); } });
   root.addEventListener('click', e => { const c = e.target.closest('[data-k]'); if (c) { set = c.dataset.k; page = 1; resetF(); draw(); scrollTo(0, 0); } });
   l('chips').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { subj = b.dataset.s; page = 1; draw(); } };
@@ -177,6 +189,10 @@ export function mountLibrary(root, o = {}) {
     try { dl(await buildHwpx([p], '문제지', { pics: !!p.image }), `unvul-bank_문항_${today()}.hwpx`); toast('한글 파일을 내려받았어요'); } catch (e) { toast(e.message, 'err'); }
     b.disabled = false;
   };
+  if (o.onImport) {
+    d('imp').onclick = () => importItems([list[idx]], d('imp'));
+    root.addEventListener('click', e => { const b = e.target.closest('[data-l=impall]'); if (b) importItems(list, b); });
+  }
   d('mark').onclick = () => { const p = list[idx]; toggleMark(p); d('mark').classList.toggle('on', marks.has(p.id)); l('list').querySelector(`[data-i="${idx}"] .bm`)?.classList.toggle('on', marks.has(p.id)); };
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
   dlg.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' && idx > 0) openAt(idx - 1); if (e.key === 'ArrowRight' && idx < list.length - 1) openAt(idx + 1); });

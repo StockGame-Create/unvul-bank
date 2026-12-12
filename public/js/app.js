@@ -31,6 +31,18 @@ function mountHwOpts() {
   $('#hwPts').onchange = () => { HW.pts = $('#hwPts').checked; saveHW(); };
   $('#hwPer').onchange = () => { HW.per = +$('#hwPer').value || 0; saveHW(); };
 }
+const normB = s => String(s || '').replace(/[\s$]/g, '');
+// 평가원·교육청 문항 → 내 문항 (같은 출처·본문이 이미 있으면 건너뛰어요). 학생 자료실에 중복으로 뜨지 않게 fromExam 표시를 달아요.
+async function importExam(items) {
+  const seen = new Set((await store.list()).map(p => (p.source || '') + '|' + normB(p.body))), fresh = [];
+  for (const q of items) {
+    const k = (q.source || '') + '|' + normB(q.body); if (seen.has(k)) continue; seen.add(k);
+    fresh.push({ subject: q.subject, unit: q.unit || '', topic: q.topic || '', difficulty: q.difficulty, year: q.year, source: q.source || '', number: q.number || null, type: q.type === '단답형' ? '단답형' : '객관식',
+      points: q.points || null, body: q.body, box: q.box || '', choices: q.choices || [], image: q.image || '', answer: q.answer || '', solution: q.solution || '', fromExam: q.id });
+  }
+  if (fresh.length) { await store.putMany(fresh); await refresh(); }
+  return { added: fresh.length, skipped: items.length - fresh.length };
+}
 let libMounted = false, examLib = null, isAdmin = false;
 
 function tab(name) {
@@ -38,7 +50,7 @@ function tab(name) {
   $('#paneMine').hidden = name !== 'mine'; $('#paneLib').hidden = name !== 'lib'; $('#paneStat').hidden = name !== 'stat'; $('#paneExam').hidden = name !== 'exam';
   if (name === 'stat') store.list().then(drawStats);
   if (name === 'lib' && !libMounted) { libMounted = true; mountLibrary($('#libRoot')); }
-  if (name === 'exam' && !examLib) examLib = mountLibrary($('#examRoot'), { exam: true, api: '/api/exam', title: '평가원·교육청', admin: isAdmin, onUpload: () => openUpload({ exam: true }) });
+  if (name === 'exam' && !examLib) examLib = mountLibrary($('#examRoot'), { exam: true, api: '/api/exam', title: '평가원·교육청', admin: isAdmin, onImport: importExam, onUpload: () => openUpload({ exam: true }) });
   history.replaceState(null, '', name !== 'mine' ? '#' + name : location.pathname);
 }
 const CHIP = { idle: ['', ''], pending: ['loader-circle', '저장 중', 'busy spin'], saving: ['loader-circle', '저장 중', 'busy spin'], saved: ['cloud-check', '저장됨', 'ok'],
