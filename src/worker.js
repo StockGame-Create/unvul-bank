@@ -99,7 +99,7 @@ function cleanX(p) { // 관리자가 보낸 문항을 검사·정리 (필수: �
   if (!p || typeof p !== 'object') return null;
   const body = str(p.body, 8000).trim(), subject = str(p.subject, 40).trim(), year = intIn(p.year, 1990, 2100), difficulty = DIFF.includes(p.difficulty) ? p.difficulty : '';
   if (!body || !subject || !year || !difficulty) return null;
-  return { id: crypto.randomUUID(), subject, unit: str(p.unit, 40), topic: str(p.topic, 40), difficulty, year, source: str(p.source, 120).trim(), number: intIn(p.number, 1, 999),
+  return { id: crypto.randomUUID(), subject, unit: str(p.unit, 40), topic: str(p.topic, 40), difficulty, year, source: str(p.source, 120).trim(), number: intIn(p.number, 1, 999), seq: intIn(p.seq, 1, 999), track: str(p.track, 2).trim(), code: str(p.code, 20).trim(),
     type: p.type === '단답형' ? '단답형' : '객관식', points: intIn(p.points, 1, 20), body, box: str(p.box, 4000), choices: Array.isArray(p.choices) ? p.choices.slice(0, 5).map(c => str(c, 500)) : [],
     image: /^data:image\/(jpeg|png|webp);base64,/.test(p.image || '') && p.image.length < 600000 ? p.image : '', answer: str(p.answer, 500).trim(), solution: str(p.solution, 8000), err: Array.isArray(p.err) ? p.err.filter(c => ERRS.includes(c)) : [], updatedAt: Date.now() };
 }
@@ -108,6 +108,7 @@ function applyX(q, b) { // 관리자가 보낸 수정 내용을 문항에 반영
   if (typeof b.unit === 'string') q.unit = str(b.unit, 40); if (typeof b.topic === 'string') q.topic = str(b.topic, 40);
   if (DIFF.includes(b.difficulty)) q.difficulty = b.difficulty; if (intIn(b.year, 1990, 2100)) q.year = b.year;
   if (typeof b.source === 'string') q.source = str(b.source, 120).trim();
+  if (typeof b.code === 'string') q.code = str(b.code, 20).trim(); if (typeof b.track === 'string') q.track = str(b.track, 2).trim();
   if (typeof b.body === 'string' && b.body.trim()) q.body = str(b.body, 8000);
   if (typeof b.box === 'string') q.box = str(b.box, 4000);
   if (Array.isArray(b.choices)) q.choices = b.choices.slice(0, 5).map(c => str(c, 500));
@@ -120,10 +121,10 @@ async function examLib(env) {
   const c = await load(env, XNAME), list = Array.isArray(c.data) ? c.data : [], items = [], ans = new Map();
   for (const p of list) {
     items.push({ id: p.id, subject: p.subject, unit: p.unit || '', topic: p.topic || '', difficulty: p.difficulty, year: p.year, source: p.source || '', type: p.type, points: p.points ?? null, body: p.body, box: p.box || '',
-      choices: p.choices || [], image: p.image || '', number: p.number ?? null, err: p.err || [], by: '', t: p.updatedAt || 0 });
+      choices: p.choices || [], image: p.image || '', number: p.number ?? null, seq: p.seq ?? p.number ?? null, track: p.track || '', code: p.code || '', err: p.err || [], by: '', t: p.updatedAt || 0 });
     ans.set(p.id, { answer: p.answer || '', solution: p.solution || '' });
   }
-  items.sort((a, b) => b.year - a.year || a.source.localeCompare(b.source) || (a.number || 0) - (b.number || 0));
+  items.sort((a, b) => b.year - a.year || a.source.localeCompare(b.source) || (a.seq ?? a.number ?? 0) - (b.seq ?? b.number ?? 0));
   XL = { at: Date.now(), items, ans }; return XL;
 }
 async function mutateX(env, fn) { // fn(list) → { list, info, skip? }  (skip이면 저장하지 않아요)
