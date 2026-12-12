@@ -9,6 +9,7 @@ import { mountLibrary } from './library.js';
 import { buildHwpx } from './hwpx.js';
 import { openExam } from './exam.js';
 import { drawStats } from './stats.js';
+import { mountSolve } from './solve.js';
 import { SAMPLES } from './samples.js';
 import { guessTopic } from './topic.js';
 import { $, toast, dl, today, esc, setCurriculum } from './util.js';
@@ -43,11 +44,12 @@ async function importExam(items) {
   if (fresh.length) { await store.putMany(fresh); await refresh(); }
   return { added: fresh.length, skipped: items.length - fresh.length };
 }
-let libMounted = false, examLib = null, isAdmin = false;
+let libMounted = false, examLib = null, isAdmin = false, solveMounted = false;
 
 function tab(name) {
   document.querySelectorAll('.tab').forEach(t => { const on = t.dataset.tab === name; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
-  $('#paneMine').hidden = name !== 'mine'; $('#paneLib').hidden = name !== 'lib'; $('#paneStat').hidden = name !== 'stat'; $('#paneExam').hidden = name !== 'exam';
+  $('#paneMine').hidden = name !== 'mine'; $('#paneLib').hidden = name !== 'lib'; $('#paneStat').hidden = name !== 'stat'; $('#paneExam').hidden = name !== 'exam'; $('#paneSolve').hidden = name !== 'solve';
+  if (name === 'solve' && !solveMounted) { solveMounted = true; mountSolve($('#solveRoot'), { admin: isAdmin }); }
   if (name === 'stat') store.list().then(drawStats);
   if (name === 'lib' && !libMounted) { libMounted = true; mountLibrary($('#libRoot')); }
   if (name === 'exam' && !examLib) examLib = mountLibrary($('#examRoot'), { exam: true, api: '/api/exam', title: '평가원·교육청', admin: isAdmin, onImport: importExam, onUpload: () => openUpload({ exam: true }) });
@@ -108,10 +110,10 @@ async function main() {
   $('#btnOut').onclick = async () => { await fetch('/auth/logout', { method: 'POST' }); location.href = '/'; };
 
   document.addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || e.target.matches('input,textarea,select')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open], .sv:not([hidden])') || e.target.matches('input,textarea,select')) return;
     if (e.key === 'n') { e.preventDefault(); openEditor(null); } else if (e.key === 'u') { e.preventDefault(); openUpload(); }
     else if (e.key === '/') { e.preventDefault(); tab('mine'); $('#fQ').focus(); }
   });
-  await store.init(me?.sub); await applyCur(); refreshFilters(); await refresh(); store.start(); tab(['lib', 'exam', 'stat'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mine'); icons();
+  await store.init(me?.sub); await applyCur(); refreshFilters(); await refresh(); store.start(); tab(['lib', 'exam', 'stat', 'solve'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mine'); icons();
 }
 main();

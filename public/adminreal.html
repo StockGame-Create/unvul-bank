@@ -7,7 +7,11 @@
 <title>unvul-bank · 관리 콘솔</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="css/ui.css">
+<link rel="stylesheet" href="css/library.css">
 <link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/solve.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lucide@1.71.0/dist/umd/lucide.min.js"></script>
 <style>
 .fm{display:grid;gap:10px;max-width:680px;margin-bottom:24px}.fm textarea{min-height:110px;resize:vertical}
@@ -22,6 +26,7 @@ h2.sec{margin:0 0 14px;font-size:22px;letter-spacing:-.02em}
   <a class="brand" href="/"><span class="logo"><i data-lucide="sigma"></i></span>unvul-bank</a>
   <nav class="tabs">
     <button class="tab on" data-tab="T"><i data-lucide="user-check"></i>선생님 관리</button>
+    <button class="tab" data-tab="S"><i data-lucide="pencil-line"></i>문제 풀기</button>
     <button class="tab" data-tab="B"><i data-lucide="megaphone"></i>업데이트 로그 · 메시지</button>
     <button class="tab" data-tab="A" hidden><i data-lucide="shield-plus"></i>관리자 권한</button>
   </nav>
@@ -29,6 +34,7 @@ h2.sec{margin:0 0 14px;font-size:22px;letter-spacing:-.02em}
 </header>
 <main>
   <section id="pT"><h2 class="sec">선생님 관리</h2><div class="chips" id="flt"></div><div class="cards" id="tl"></div></section>
+  <section id="pS" hidden><h2 class="sec">문제 풀기</h2><div id="solveRoot"></div></section>
   <section id="pB" hidden><h2 class="sec">업데이트 로그 · 메시지</h2>
     <div class="fm">
       <div class="row"><select id="bKind"><option value="update">업데이트 로그</option><option value="msg">메시지</option></select><input id="bTitle" maxlength="80" placeholder="제목 (선택)"></div>
@@ -53,7 +59,8 @@ let me = null, users = [], f = 'pending', notices = [], admins = [];
 const L = { pending: ['대기', 'clock'], approved: ['승인됨', 'circle-check'], rejected: ['거절·해제', 'circle-x'] };
 const empty = (i, t) => `<div class="empty">${ic(i)}<b>${t}</b></div>`;
 
-function tab(n) { document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === n)); ['T', 'B', 'A'].forEach(k => $('#p' + k).hidden = k !== n); }
+function tab(n) { document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === n)); ['T', 'S', 'B', 'A'].forEach(k => $('#p' + k).hidden = k !== n);
+  if (n === 'S' && !window._sv) { window._sv = 1; import('./js/solve.js').then(m => m.mountSolve($('#solveRoot'), { admin: true })); } }
 function drawT() {
   const n = s => users.filter(u => u.status === s).length;
   $('#flt').innerHTML = [['pending', '대기'], ['approved', '승인됨'], ['rejected', '거절·해제'], ['', '전체']].map(([k, t]) => `<button class="chip-b ${f === k ? 'on' : ''}" data-f="${k}">${t}<b>${k ? n(k) : users.length}</b></button>`).join('');

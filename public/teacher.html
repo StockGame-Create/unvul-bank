@@ -14,6 +14,7 @@
 <script src="https://cdn.jsdelivr.net/npm/dexie@3.2.7/dist/dexie.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/solve.css">
 </head>
 <body>
 <header class="bar">
@@ -22,6 +23,7 @@
     <button class="tab on" data-tab="mine" role="tab"><i data-lucide="layers"></i>내 문항</button>
     <button class="tab" data-tab="lib" role="tab"><i data-lucide="library"></i>자료실</button>
     <button class="tab" data-tab="exam" role="tab"><i data-lucide="landmark"></i>평가원·교육청</button>
+    <button class="tab" data-tab="solve" role="tab"><i data-lucide="pencil-line"></i>문제 풀기</button>
     <button class="tab" data-tab="stat" role="tab"><i data-lucide="chart-column"></i>통계</button>
   </nav>
   <div class="bar-r">
@@ -79,6 +81,7 @@
 <section id="paneLib" hidden><div id="libRoot"></div></section>
 <section id="paneExam" hidden><div id="examRoot"></div></section>
 <section id="paneStat" hidden><div id="statRoot"></div></section>
+<section id="paneSolve" hidden><div id="solveRoot"></div></section>
 </main>
 
 <div class="xbar" id="xbar" hidden>

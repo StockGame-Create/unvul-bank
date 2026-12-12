@@ -71,3 +71,8 @@ dialog.mk{width:min(680px,96vw)}.mk-res{display:grid;gap:4px;margin:6px 0}.mk-ad
   .sv-q{padding:14px 12px 40px}.sv-top{gap:6px;padding:8px 10px}.sv-title,.sv-prog{display:none}.sv-timer{font-size:18px;padding:8px 10px;min-width:76px}
   .pp-sheet.sv-paper{padding:16px 14px;font-size:12pt}.bub{width:46px;height:46px}.rs{padding:14px 12px 60px}.rs-score b{font-size:48px}.sv-time{grid-template-columns:1fr}
 }
+
+/* 시험지 문항별 배점 */
+.mk-pt{width:72px;padding:4px 8px;text-align:center}
+.sv-dlg label.inl{flex-direction:row;align-items:center;gap:6px;margin:0}.sv-dlg label.inl input{width:90px}
+.mk-list .t{min-width:0}

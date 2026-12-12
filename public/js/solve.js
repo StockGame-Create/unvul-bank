@@ -21,11 +21,15 @@ export const same = (my, ans) => {
 const isObj = p => p.type !== '단답형';
 
 // ── 데이터
-let root, ov, dlg, mdlg, L = [], X = [], sets = [], view = 'exam', S = null, timer = 0;
+let OPT = {}, root, ov, dlg, mdlg, L = [], X = [], sets = [], view = 'exam', S = null, timer = 0;
 const D = { l: new Map(), x: new Map() };
 const get = r => (r.k === 'x' ? D.x : D.l).get(r.id);
 const key = r => r.k + ':' + r.id;
-const P = i => get(S.refs[i]);
+// 배점: 시험지에서 정한 값(pt)이 있으면 그것을, 없으면 문항에 적힌 배점을 써요
+const ptOf = r => { const v = r.pt ?? get(r)?.points; return Number.isInteger(v) && v > 0 ? v : 0; };
+const pv = r => { const p = get(r); return p ? { ...p, points: ptOf(r) || null } : p; };
+const sumPts = refs => refs.reduce((s, r) => s + ptOf(r), 0);
+const P = i => pv(S.refs[i]);
 
 async function load() {
   const [l, x, s] = await Promise.all([api('/api/library').catch(() => ({})), api('/api/exam/list').catch(() => ({})), api('/api/sets').catch(() => ({}))]);
@@ -65,11 +69,11 @@ function paintHome() {
       <span class="ub-set-n">${c.n}<small>문항${c.pts ? ` · ${c.pts}점` : ''}</small></span>${distBar(c.a)}<span class="ub-set-t">${ic('timer')} ${c.minutes}분 권장</span></button>`).join('')}</div>`
       : `<div class="empty">${ic('landmark')}<b>아직 기출 시험이 없어요</b><span>관리자가 평가원·교육청 문항을 올리면 여기에 나타나요.</span></div>`;
   } else if (view === 'sets') {
-    cur = sets.map(s => { const refs = s.refs.filter(get), a = refs.map(get); return { title: s.title, refs, minutes: s.minutes, mode: 'exam', pts: totalPts(a), n: refs.length, a, s }; });
+    cur = sets.map(s => { const refs = s.refs.filter(get), a = refs.map(get); return { title: s.title, refs, minutes: s.minutes, mode: 'exam', pts: sumPts(refs), n: refs.length, a, s }; });
     b.innerHTML = `<div class="reveal-row"><button type="button" class="primary" data-h="make">${ic('file-plus-2')}시험지 만들기</button><span class="lbl">자료실·기출 문항을 모아 시험지를 만들고, 공유하면 다른 사람도 풀 수 있어요.</span></div>` +
       (cur.length ? `<div class="ub-sets">${cur.map((c, i) => `<article class="ub-set" tabindex="0" role="button" data-i="${i}"><span class="ub-set-s">${c.s.mine ? '내 시험지' : esc(c.s.by)}${c.s.shared ? ' · 공유' : ' · 비공개'}</span>
         <b class="ub-set-u">${esc(c.title)}</b><span class="ub-set-n">${c.n}<small>문항${c.pts ? ` · ${c.pts}점` : ''}</small></span>${distBar(c.a)}
-        <span class="ub-set-t">${c.minutes ? ic('timer') + ' ' + c.minutes + '분' : '시간 제한 없음'}${c.s.mine ? `<button type="button" class="icon-btn ghost sm danger" data-h="delset" data-id="${esc(c.s.id)}" aria-label="시험지 삭제">${ic('trash-2')}</button>` : ''}</span></article>`).join('')}</div>`
+        <span class="ub-set-t">${c.minutes ? ic('timer') + ' ' + c.minutes + '분' : '시간 제한 없음'}${c.s.mine || OPT.admin ? `<button type="button" class="icon-btn ghost sm danger" data-h="delset" data-id="${esc(c.s.id)}" aria-label="시험지 삭제">${ic('trash-2')}</button>` : ''}</span></article>`).join('')}</div>`
         : `<div class="empty">${ic('files')}<b>아직 시험지가 없어요</b><span>“시험지 만들기”로 첫 시험지를 만들어 보세요.</span></div>`);
   } else if (view === 'unit') {
     cur = unitGroups().map(g => ({ title: g.u ? `${g.s} · ${g.u}` : g.s, refs: g.a.map(p => ({ k: 'l', id: p.id })), minutes: 0, mode: 'practice', pick: 10, pts: 0, n: g.a.length, a: g.a, tag: g.s }));
@@ -215,7 +219,7 @@ async function showResult(res, fresh) {
     ov._res = res; ov._fresh = fresh; return;
   }
   const rows = res.refs.map((r, i) => {
-    const p = get(r), a = A.get(key(r)), my = res.my[i], has = !!(a && String(a.answer || '').trim());
+    const p = pv(r), a = A.get(key(r)), my = res.my[i], has = !!(a && String(a.answer || '').trim());
     return { i, p, a, my, skip: my == null, ok: has ? my != null && same(my, a.answer) : null, sec: res.sec[i] || 0, pts: p?.points || 0 };
   });
   const gr = rows.filter(x => x.ok !== null), pm = gr.length > 0 && gr.every(x => x.pts > 0), unit = pm ? '점' : '문항';
@@ -225,7 +229,7 @@ async function showResult(res, fresh) {
   ov._rows = rows; ov._res = res;
   ov.innerHTML = `<div class="sv-top"><button type="button" class="ghost sm" data-sv="home">${ic('arrow-left')}닫기</button><b class="sv-title">${esc(res.title)} · 결과</b></div>
     <div class="rs"><div class="rs-hero"><div class="rs-score"><b>${got}</b><small>/ ${total}${unit}</small></div>
-      <div class="rs-stats"><span>${ic('circle-check')}정답 <b>${gr.filter(x => x.ok).length}</b></span><span>${ic('circle-x')}오답 <b>${wrong.filter(x => !x.skip).length}</b></span><span>${ic('minus')}안 푼 문항 <b>${skip}</b></span><span>${ic('timer')}소요 <b>${fmt(res.used)}</b></span><span>${ic('gauge')}문항당 <b>${fmt(avg)}</b></span>${gr.length < rows.length ? `<span class="lbl">정답 미등록 ${rows.length - gr.length}문항은 점수에서 뺐어요</span>` : ''}</div></div>
+      <div class="rs-stats"><span>${ic('circle-check')}정답 <b>${gr.filter(x => x.ok).length}</b></span><span>${ic('circle-x')}오답 <b>${wrong.filter(x => !x.skip).length}</b></span><span>${ic('minus')}안 푼 문항 <b>${skip}</b></span><span>${ic('timer')}소요 <b>${fmt(res.used)}</b></span><span>${ic('gauge')}문항당 <b>${fmt(avg)}</b></span>${gr.length < rows.length ? `<span class="lbl">정답 미등록 ${rows.length - gr.length}문항은 점수에서 뺐어요</span>` : ''}${!pm && gr.some(x => x.pts > 0) ? `<span class="lbl">배점이 없는 문항이 있어 문항 수로 계산했어요</span>` : ''}</div></div>
       <div class="chips" data-r="f">${[['all', '전체'], ['bad', '오답·안 푼 문항']].map(([k, t], j) => `<button type="button" class="chip-b ${j ? '' : 'on'}" data-f="${k}">${t}</button>`).join('')}</div>
       <div class="rs-list">${rows.map(x => `<details class="rs-r ${x.ok === null ? 'na' : x.ok ? 'ok' : 'bad'}" data-ok="${x.ok === null ? 'na' : x.ok ? 'ok' : 'bad'}"><summary><b>${x.i + 1}</b>
         <span class="rs-c"><small>내 답</small>${x.p ? showMy(x.p, x.my) : '—'}</span><span class="rs-c"><small>정답</small>${x.a?.answer ? math(x.a.answer) : '—'}</span>
@@ -243,17 +247,19 @@ function openMake() {
     <label>제목<input data-m="title" maxlength="60" placeholder="예: 3월 모의고사 오답 모음"></label>
     <div class="sv-time"><label>제한 시간(분) <small>0이면 제한 없음</small><input type="number" data-m="min" min="0" max="300" value="60"></label><label class="agree"><input type="checkbox" data-m="shared" checked> 다른 사람도 풀 수 있게 공유</label></div>
     <p class="lbl">공유하면 만든 사람 이름(학생은 일부만)이 함께 보여요.</p>
+    <div class="reveal-row"><label class="inl">전체 배점<input type="number" data-m="allpt" min="1" max="100" placeholder="예: 3"></label><button type="button" class="sm" data-m="applypt">${ic('equal')}일괄 적용</button><span class="lbl">문항마다 따로도 정할 수 있어요. 비우면 문항에 적힌 배점을 써요.</span></div>
     <div class="reveal-row"><button type="button" class="sm" data-m="marks">${ic('bookmark')}자료실에서 저장한 문제 불러오기</button></div>
     <label class="search">${ic('search')}<input data-m="q" placeholder="문항 검색해서 추가 (본문·출처·단원)" autocomplete="off"></label><div class="mk-res" data-m="res"></div>
     <div class="lbl" data-m="sum" role="status"></div><ol class="mk-list" data-m="list"></ol>
     <div class="foot"><button type="button" class="ghost" data-m="close">닫기</button><span class="sp"></span><button type="button" class="primary" data-m="save" disabled>${ic('check')}저장</button></div>`;
   paintMake(); mdlg.showModal();
 }
+const sumTxt = () => { const s = sumPts(mk.refs); return `${mk.refs.length}문항 담음` + (s ? ` · 총 ${s}점` + (mk.refs.some(r => !ptOf(r)) ? ' (배점 없는 문항 있음)' : '') : ''); };
 const lab = p => `${p.source || (p.unit ? p.subject + ' · ' + p.unit : p.subject)}${p.number ? ' ' + p.number + '번' : ''} — ${plain(p).slice(0, 36)}`;
 function paintMake() {
   const q = k => mdlg.querySelector(`[data-m=${k}]`), has = new Set(mk.refs.map(key));
-  q('list').innerHTML = mk.refs.map((r, i) => `<li data-i="${i}"><b>${i + 1}</b><span class="t">${esc(lab(get(r)))}</span><button type="button" class="icon-btn ghost sm" data-a="u" aria-label="위로">${ic('arrow-up')}</button><button type="button" class="icon-btn ghost sm" data-a="d" aria-label="아래로">${ic('arrow-down')}</button><button type="button" class="icon-btn ghost sm danger" data-a="x" aria-label="빼기">${ic('x')}</button></li>`).join('') || '<li class="lbl">아직 담은 문항이 없어요</li>';
-  q('sum').textContent = `${mk.refs.length}문항 담음` + (totalPts(mk.refs.map(get)) ? ` · 총 ${totalPts(mk.refs.map(get))}점` : '');
+  q('list').innerHTML = mk.refs.map((r, i) => `<li data-i="${i}"><b>${i + 1}</b><span class="t">${esc(lab(get(r)))}</span><input type="number" class="mk-pt" data-pt min="1" max="100" placeholder="배점" aria-label="${i + 1}번 배점" value="${r.pt ?? ''}"><button type="button" class="icon-btn ghost sm" data-a="u" aria-label="위로">${ic('arrow-up')}</button><button type="button" class="icon-btn ghost sm" data-a="d" aria-label="아래로">${ic('arrow-down')}</button><button type="button" class="icon-btn ghost sm danger" data-a="x" aria-label="빼기">${ic('x')}</button></li>`).join('') || '<li class="lbl">아직 담은 문항이 없어요</li>';
+  q('sum').textContent = sumTxt();
   q('save').disabled = !mk.refs.length;
   const t = q('q').value.trim().toLowerCase();
   q('res').innerHTML = t ? [...X.map(p => ({ k: 'x', p })), ...L.map(p => ({ k: 'l', p }))].filter(({ k, p }) => !has.has(k + ':' + p.id) && [plain(p), p.source, p.unit, p.subject].join(' ').toLowerCase().includes(t)).slice(0, 8)
@@ -261,13 +267,17 @@ function paintMake() {
   icons();
 }
 function mkEvents() {
-  const q = k => mdlg.querySelector(`[data-m=${k}]`), add = (k, id) => { const r = { k, id }; if (get(r) && !mk.refs.some(x => key(x) === key(r)) && mk.refs.length < 100) mk.refs.push(r); };
-  mdlg.addEventListener('input', e => { if (e.target.dataset.m === 'q') paintMake(); });
+  const q = k => mdlg.querySelector(`[data-m=${k}]`), add = (k, id) => { const r = { k, id }, v = get(r)?.points; if (v) r.pt = v; if (get(r) && !mk.refs.some(x => key(x) === key(r)) && mk.refs.length < 100) mk.refs.push(r); };
+  mdlg.addEventListener('input', e => {
+    if (e.target.dataset.m === 'q') paintMake();
+    else if (e.target.dataset.pt !== undefined) { const r = mk.refs[+e.target.closest('li').dataset.i], v = Math.round(+e.target.value); if (v >= 1 && v <= 100) r.pt = v; else delete r.pt; q('sum').textContent = sumTxt(); }
+  });
   mdlg.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.add) { const j = b.dataset.add.indexOf(':'); add(b.dataset.add.slice(0, j), b.dataset.add.slice(j + 1)); paintMake(); }
     else if (b.dataset.a) { const i = +b.closest('li').dataset.i, a = b.dataset.a; if (a === 'x') mk.refs.splice(i, 1); else { const j = a === 'u' ? i - 1 : i + 1; if (j >= 0 && j < mk.refs.length) [mk.refs[i], mk.refs[j]] = [mk.refs[j], mk.refs[i]]; } paintMake(); }
     else if (b.dataset.m === 'marks') { const n = mk.refs.length; rd('ub_marks', []).forEach(id => add('l', id)); rd('ub_marks_exam', []).forEach(id => add('x', id)); paintMake(); toast(mk.refs.length > n ? `${mk.refs.length - n}문항을 담았어요` : '저장한 문제가 없어요. 자료실에서 북마크해 보세요', mk.refs.length > n ? 'ok' : 'info'); }
+    else if (b.dataset.m === 'applypt') { const v = Math.round(+q('allpt').value); if (!(v >= 1 && v <= 100)) return toast('배점은 1~100 사이로 입력해 주세요', 'err'); mk.refs.forEach(r => { r.pt = v; }); paintMake(); }
     else if (b.dataset.m === 'close') mdlg.close();
     else if (b.dataset.m === 'save') {
       const title = q('title').value.trim(); if (!title) { q('title').focus(); return toast('제목을 입력해 주세요', 'err'); }
@@ -279,8 +289,8 @@ function mkEvents() {
 }
 
 // ── 연결
-export function mountSolve(el) {
-  root = el;
+export function mountSolve(el, opt = {}) { // opt.admin: 관리자는 남의 시험지도 지울 수 있어요
+  OPT = opt; root = el;
   ov = Object.assign(document.createElement('div'), { className: 'sv' }); ov.hidden = true;
   dlg = Object.assign(document.createElement('dialog'), { className: 'sv-dlg' }); mdlg = Object.assign(document.createElement('dialog'), { className: 'sv-dlg mk' });
   document.body.append(ov, dlg, mdlg); mkEvents();
@@ -320,7 +330,7 @@ export function mountSolve(el) {
     if (sv === 'regrade') return showResult(ov._res, ov._fresh);
     if (sv === 'again' || sv === 'again-wrong') {
       const r = ov._res, rows = ov._rows; ov.hidden = true; document.documentElement.classList.remove('sv-lock');
-      return sv === 'again' ? setup({ title: r.title, refs: r.refs, n: r.refs.length, pts: 0, minutes: r.mode === 'exam' ? defMin(r.refs.length) : 0, mode: r.mode })
+      return sv === 'again' ? setup({ title: r.title, refs: r.refs, n: r.refs.length, pts: sumPts(r.refs), minutes: r.mode === 'exam' ? defMin(r.refs.length) : 0, mode: r.mode })
         : begin({ title: r.title + ' · 오답', refs: rows.filter(x => x.ok === false).map(x => r.refs[x.i]) }, { mode: 'practice', minutes: 0 });
     }
     if (t.dataset.f) { ov.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === t)); ov.querySelectorAll('.rs-r').forEach(d => { d.hidden = t.dataset.f === 'bad' && d.dataset.ok === 'ok'; }); }
