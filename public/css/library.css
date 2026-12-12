@@ -68,3 +68,8 @@ dialog.view .foot button{flex:none}
 
 /* 문항 코드 태그 (library.css 끝에 붙여 넣으세요) */
 .tag.code{font-variant-numeric:tabular-nums;font-weight:700;letter-spacing:.02em;color:var(--accent);border-color:var(--accent)}
+
+/* 문항 속 데이터 표 (시험지·자료실·풀이 화면) */
+.pp-tb{border-collapse:collapse;margin:8px auto;max-width:100%;font-size:.95em}
+.pp-tb td{border:1px solid #000;padding:2px 9px;text-align:center;line-height:1.7}
+.pp-tx{margin:2px 0}
