@@ -1,6 +1,7 @@
 // HML(한글 XML 문서, .hml) → 문항 목록. AI 없이 본문·선지·배점·보기 표·그림과 "정답·해설(미주)"까지 직접 읽어요.
 // 교육청·평가원 기출처럼 한 파일에 문항이 수십 개 든 문서를 한꺼번에 올릴 때 써요.
 import { hncToLatex } from './hnc2latex.js';
+import { isDataGrid, cleanTables } from './tables.js';
 const SKIP = new Set(['FOOTER', 'HEADER', 'SHAPEOBJECT', 'SHAPECOMMENT', 'ENDNOTE', 'FOOTNOTE', 'EQUATION', 'TABLE', 'PICTURE']);
 const HEAD_NOISE = /제\s*\d\s*교시|수학\s*영역|\((?:빠른\s*정답|해설)\)/; // 쪽 머리말·끝 표지 표
 
@@ -34,6 +35,8 @@ function readTable(t) {
   const cells = rows.flat().map(c => c.join(' ')), text = cells.join(' ').trim();
   if (!text || (text.length < 80 && HEAD_NOISE.test(text)) || /\((?:빠른\s*정답|해설)\)/.test(text)) return null;
   if (/①/.test(text) && /⑤/.test(text)) return { kind: 'choices', text, cells: cells.length };
+  const raw = kids(t, 'ROW').map(r => kids(r, 'CELL').map(c => cellLines(c).join(' '))).filter(r => r.length);
+  if (isDataGrid(raw)) return { kind: 'data', rows: raw, text, cells: cells.length }; // 칸이 가지런한 데이터 표(확률분포표 등)
   // 칸이 하나인 줄은 문단마다 한 줄(ㄱ. ㄴ. ㄷ.이 줄별로 나뉘게), 칸이 여럿인 줄은 공백으로 이어요
   return { kind: 'box', text: rows.flatMap(r => r.length === 1 ? r[0] : [r.map(c => c.join(' ')).join('  ')]).join('\n'), cells: cells.length };
 }
@@ -85,7 +88,7 @@ export async function readHml(file, name = '') {
     if (o.notes.length) { cur = { lines: [], tables: [], pics: [], note: parseNote(o.notes[0]) }; probs.push(cur); } // 미주(정답·해설)가 달린 문단 = 한 문항의 시작
     if (!cur) continue;
     if (o.text) cur.lines.push(...o.text.split('\n'));
-    for (const t of o.tables) { const r = readTable(t); if (r) cur.tables.push(r); }
+    for (const t of o.tables) { const r = readTable(t); if (r) { if (r.kind === 'data') cur.lines.push('[표]'); cur.tables.push(r); } }
     cur.pics.push(...o.pics);
   }
   const items = [];
@@ -102,7 +105,7 @@ export async function readHml(file, name = '') {
     if (x.pics.length > 1) flags.push('그림 ' + x.pics.length + '장');
     let image = ''; if (x.pics[0]) image = await pic(doc, x.pics[0]);
     if (x.pics[0] && !image) flags.push('그림 못 읽음');
-    items.push({ number: i + 1, body: bodyLines.join('\n').trim(), box: boxes.map(t => t.text).join('\n'), choices, points, image, answer: x.note.answer, solution: x.note.solution, flags });
+    items.push({ number: i + 1, body: bodyLines.join('\n').trim(), box: boxes.map(t => t.text).join('\n'), tables: cleanTables(x.tables.filter(t => t.kind === 'data').map(t => ({ rows: t.rows }))), choices, points, image, answer: x.note.answer, solution: x.note.solution, flags });
   }
   if (!title) title = String(name || file?.name || '').replace(/\.hml$/i, '').replace(/_+/g, ' ').trim();
   return { title, items: items.filter(x => x.body || x.box) };

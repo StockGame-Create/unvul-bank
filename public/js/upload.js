@@ -6,7 +6,10 @@ import { guessTopic } from './topic.js';
 import { readHwpx } from './hwpx-read.js';
 import { readHml } from './hml-read.js';
 import { codeFor, subjectOfTrack } from './examcode.js';
+import { probHTML } from './render.js';
+import { cleanTables, tableText } from './tables.js';
 let cards = [], cb = {}, busy = false, existing = new Set(), srcs = [], crop = null, cdlg = null, target = 'mine'; // target: 'mine' = 내 문항, 'exam' = 평가원·교육청(관리자)
+const pv = p => probHTML({ body: p.body, tables: p.tables }); // 카드 미리보기: 본문 + 표
 const norm = s => String(s || '').replace(/[\s$]/g, '');
 const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
 async function shrink(file) { // 사진은 긴 변 2200px로 줄여 올려요 (전송 시간·한도 절약)
@@ -36,6 +39,7 @@ export function initUpload(handlers) {
   list.addEventListener('click', e => {
     const i = +(e.target.closest('.uc')?.dataset.i ?? -1), b = e.target.closest('[data-rm]');
     if (b) { cards.splice(i, 1); render(); }
+    else if (e.target.closest('[data-tbrm]')) { cards[i].p.tables = []; render(); }
     else if (e.target.closest('[data-crop]')) openCrop(i);
     else if (e.target.closest('[data-imgrm]')) { cards[i].p.image = ''; render(); }
   });
@@ -67,7 +71,7 @@ async function handle(files) {
       for (const x of d.problems) {
         const s = splitBody(x.body), l = parseLabel(x.unit), dup = existing.has(norm(s.body)) || cards.some(c => norm(c.p.body) === norm(s.body));
         const p = { subject: l?.subject || '', unit: l?.unit || '', topic: '', difficulty: x.difficulty, year: yr, source: '', body: s.body, box: x.box || s.box, choices: x.choices?.length ? x.choices.map(String) : s.choices,
-          points: s.points, image: '', answer: x.answer || '', solution: x.solution || '' };
+          points: s.points, image: '', tables: cleanTables(x.tables), answer: x.answer || '', solution: x.solution || '' };
         p.topic = guessTopic(p.subject, p.unit, p.body + ' ' + p.box);
         if (x.figure?.box && pages.length) { try { const [a, b, c2, d2] = x.figure.box.map(v => v / 1000); p.image = await cropRect(pages[Math.min(pages.length, x.figure.page || 1) - 1], [b, a, d2, c2]); } catch {} }
         cards.push({ want: !dup, dup, src: si, p });
@@ -80,14 +84,14 @@ async function handle(files) {
 
 // 저장 직전에 ₩·BOX 같은 흔한 수식 오류를 자동으로 고치고, 그래도 남은 수식 오류에는 오류 코드 001을 붙여요
 const eff = c => {
-  const p = c.p, q = { ...p, body: repairMath(p.body), box: repairMath(p.box), answer: repairMath(p.answer), solution: repairMath(p.solution), choices: (p.choices || []).map(repairMath),
+  const p = c.p, q = { ...p, body: repairMath(p.body), box: repairMath(p.box), answer: repairMath(p.answer), solution: repairMath(p.solution), choices: (p.choices || []).map(repairMath), tables: (p.tables || []).map(t => ({ rows: t.rows.map(r => r.map(repairMath)) })),
     year: p.year || +$('#upYear').value || null, source: p.source || $('#upSrc').value.trim(), type: p.choices?.some(Boolean) ? '객관식' : '단답형' };
   return { ...q, err: latexErrors(q) || [] };
 };
 const errTag = c => eff(c).err.length ? `<span class="tag warn" title="수식을 LaTeX로 읽지 못했어요. 저장한 뒤 관리자 도구에서 고칠 수 있어요">${ic('triangle-alert')}오류 001</span>` : '';
 const cardHTML = (c, i) => `<div class="uc" data-i="${i}">
   <div class="uc-h"><label class="agree"><input type="checkbox" data-k="want"> 문항 ${i + 1}</label><span class="uc-w"></span><span class="sp"></span>
-    <button type="button" class="sm ghost danger" data-rm>${ic('trash-2')}빼기</button></div>
+    <button type="button" class="sm ghost danger" data-tbrm hidden>${ic('table')}표 빼기</button><button type="button" class="sm ghost danger" data-rm>${ic('trash-2')}빼기</button></div>
   <div class="row3x">
     <label data-req="subject"><span class="req">비고 · 과목</span><select data-k="subject"></select></label>
     <label data-req="unit"><span class="req">단원</span><select data-k="unit"></select></label>
@@ -112,7 +116,7 @@ function fill(i) {
   const el = $(`#upList .uc[data-i="${i}"]`), p = cards[i].p, q = k => el.querySelector(`[data-k="${k}"]`);
   fillSel(q('subject'), SUBJECTS, '선택', p.subject); fillSel(q('unit'), unitsOf(p.subject), p.subject ? '선택' : '과목 먼저', p.unit); fillSel(q('difficulty'), DIFFS, '선택', p.difficulty);
   q('year').value = p.year || ''; q('body').value = p.body; q('answer').value = p.answer; q('solution').value = p.solution;
-  el.querySelector('.pv').innerHTML = math(p.body);
+  el.querySelector('.pv').innerHTML = pv(p); el.querySelector('[data-tbrm]').hidden = !p.tables?.length;
   fillSel(q('topic'), topicsOf(p.subject, p.unit), '선택 안 함', p.topic); q('box').value = p.box || ''; [0, 1, 2, 3, 4].forEach(n => { q('c' + n).value = p.choices?.[n] || ''; });
   const im = el.querySelector('[data-img]'); im.hidden = !p.image; if (p.image) im.src = p.image; el.querySelector('[data-imgrm]').hidden = !p.image;
   el.querySelector('[data-crop]').disabled = !srcs[cards[i].src]?.pages?.length;
@@ -123,7 +127,7 @@ function onEdit(e) {
   if (k === 'want') c.want = t.checked; else if (/^c\d$/.test(k)) { c.p.choices = [0, 1, 2, 3, 4].map(n => c.p.choices?.[n] || ''); c.p.choices[+k[1]] = t.value; } else c.p[k] = k === 'year' ? (+t.value || null) : t.value;
   if (k === 'subject') { c.p.unit = ''; c.p.topic = ''; fillSel(el.querySelector('[data-k=unit]'), unitsOf(t.value), t.value ? '선택' : '과목 먼저'); fillSel(el.querySelector('[data-k=topic]'), [], '선택 안 함'); }
   if (k === 'unit') { c.p.topic = guessTopic(c.p.subject, t.value, c.p.body + ' ' + (c.p.box || '')); fillSel(el.querySelector('[data-k=topic]'), topicsOf(c.p.subject, t.value), '선택 안 함', c.p.topic); }
-  if (k === 'body') el.querySelector('.pv').innerHTML = math(t.value);
+  if (k === 'body') el.querySelector('.pv').innerHTML = pv(c.p);
   paintAll();
 }
 function paintAll() {
@@ -134,7 +138,7 @@ function paintAll() {
     el.classList.toggle('off', !on);
     el.querySelectorAll('[data-req]').forEach(l => l.classList.toggle('bad', keys.has(l.dataset.req)));
     const cb_ = el.querySelector('[data-k=want]'); cb_.disabled = !!m.length; cb_.checked = on;
-    el.querySelector('.uc-w').innerHTML = errTag(c) + (m.length ? `<span class="tag warn">${ic('triangle-alert')}필수 항목: ${m.map(x => x.label).join(', ')}</span>`
+    el.querySelector('.uc-w').innerHTML = (c.p.tables?.length ? `<span class="tag">${ic('table')}표 ${c.p.tables.length}개</span>` : '') + errTag(c) + (m.length ? `<span class="tag warn">${ic('triangle-alert')}필수 항목: ${m.map(x => x.label).join(', ')}</span>`
       : c.dup ? `<span class="tag warn">${ic('copy')}이미 있는 문항일 수 있어요</span>` : `<span class="tag ok">${ic('circle-check')}저장할 수 있어요</span>`);
   });
   icons();
@@ -148,7 +152,7 @@ async function aiFill() { // 정답·풀이가 빈 문항을 AI가 채움 (한 �
   for (const [c, i] of todo) {
     log(`정답·풀이를 채우는 중… (${++n}/${todo.length})`);
     try {
-      const x = (await api('/api/ai/analyze', { method: 'POST', body: { body: c.p.body, units: UNIT_LABELS, diffs: DIFFS } })).problems?.[0]; if (!x) throw new Error('빈 응답');
+      const x = (await api('/api/ai/analyze', { method: 'POST', body: { body: c.p.body, tables: c.p.tables || [], units: UNIT_LABELS, diffs: DIFFS } })).problems?.[0]; if (!x) throw new Error('빈 응답');
       const l = parseLabel(x.unit);
       if (!c.p.answer) c.p.answer = x.answer || ''; if (!c.p.solution) c.p.solution = x.solution || '';
       if (!c.p.difficulty && DIFFS.includes(x.difficulty)) c.p.difficulty = x.difficulty;
@@ -238,7 +242,7 @@ async function fromHwpx(f, tag) {
   const list = await readHwpx(f), yr = +$('#upYear').value || null;
   for (const r of list) {
     const s = splitBody(r.body), body = s.body, dup = existing.has(norm(body)) || cards.some(c => norm(c.p.body) === norm(body));
-    cards.push({ want: !dup, dup, p: { subject: '', unit: '', topic: '', difficulty: '', year: yr, source: '', body, box: r.box || s.box, choices: s.choices, points: s.points, image: r.image || '', answer: '', solution: '' } });
+    cards.push({ want: !dup, dup, p: { subject: '', unit: '', topic: '', difficulty: '', year: yr, source: '', body, box: r.box || s.box, choices: s.choices, points: s.points, image: r.image || '', tables: r.tables || [], answer: '', solution: '' } });
   }
   log(list.length ? `${tag} ${list.length}문항을 읽었어요. 과목·난이도·정답은 "AI로 채우기"나 직접 골라 주세요` : `${tag} 문항을 찾지 못했어요. "1." "2."처럼 번호로 시작하는 문단이 있는지 확인해 주세요`, !list.length);
 }
@@ -249,7 +253,7 @@ async function fromHml(f, tag) {
   const { title, items } = await readHml(f), year = +/(\d{4})\s*년/.exec(title)?.[1] || null, fresh = [];
   for (const [i, r] of items.entries()) {
     const dup = existing.has(norm(r.body)) || cards.some(c => norm(c.p.body) === norm(r.body)), k = codeFor(title, i, items.length); // 문항 코드(271107, 271124-확 …)는 제목과 순서로 정해요
-    const c = { want: !dup, dup, p: { subject: subjectOfTrack(k.track), unit: '', topic: '', difficulty: '', year, source: title, number: k.number, seq: k.seq, track: k.track, code: k.code, body: r.body, box: r.box, choices: r.choices, points: r.points, image: r.image, answer: r.answer, solution: r.solution } };
+    const c = { want: !dup, dup, p: { subject: subjectOfTrack(k.track), unit: '', topic: '', difficulty: '', year, source: title, number: k.number, seq: k.seq, track: k.track, code: k.code, body: r.body, box: r.box, choices: r.choices, points: r.points, image: r.image, tables: r.tables || [], answer: r.answer, solution: r.solution } };
     cards.push(c); fresh.push(c);
   }
   const chk = items.filter(r => r.flags.length).map(r => `${r.number}번(${r.flags.join(', ')})`);
@@ -265,7 +269,7 @@ async function classify(list, tag = '') {
     const chunk = todo.slice(i, i + 30);
     log(`${tag} 단원·난이도를 AI가 분류하는 중이에요… (${Math.min(i + 30, todo.length)}/${todo.length})`);
     try {
-      const d = await api('/api/ai/classify', { method: 'POST', body: { items: chunk.map(c => (c.p.body + (c.p.box ? '\n' + c.p.box : '')).slice(0, 1200)), units: UNIT_LABELS, diffs: DIFFS } });
+      const d = await api('/api/ai/classify', { method: 'POST', body: { items: chunk.map(c => [c.p.body, c.p.box, ...(c.p.tables || []).map(tableText)].filter(Boolean).join('\n').slice(0, 1200)), units: UNIT_LABELS, diffs: DIFFS } });
       chunk.forEach((c, k) => {
         const x = d.results?.[k], l = x && parseLabel(x.unit); if (!x) return;
         if (l && !c.p.subject) { c.p.subject = l.subject; c.p.unit = l.unit; c.p.topic = guessTopic(l.subject, l.unit, c.p.body + ' ' + (c.p.box || '')); }

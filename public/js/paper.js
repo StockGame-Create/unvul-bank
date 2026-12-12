@@ -1,5 +1,6 @@
 // 실제 시험지(수능 문제지) 모양으로 문항을 그리고, A4 2단 쪽으로 나눠요.
 import { esc, fixMath, itemize } from './util.js';
+import { layoutOf, lastText, tableHTML } from './tables.js';
 export const MM = 96 / 25.4, CIRC = ['①', '②', '③', '④', '⑤'];
 // 시험지 수식: 한글(HWP)처럼 분수·lim을 본문 크기 그대로(디스플레이 스타일) 그려요
 const kx = x => { try { return katex.renderToString('\\displaystyle ' + x, { throwOnError: false, strict: 'ignore' }); } catch { return esc(x); } };
@@ -18,9 +19,16 @@ const chHTML = p => {
   return `<div class="pp-ch ${n <= 7 ? 'r1' : n <= 16 ? 'r2' : 'r3'}">${c.map(([i, v]) => `<span>${CIRC[i]} ${math(v)}</span>`).join('')}</div>`;
 };
 // 문항 한 개. n이 null이면 번호 없이(카드·보기 창), label은 "5지선다형"/"단답형" 상자
-export const qHTML = (p, n = null, o = {}) => `<div class="pp-q">${o.label ? `<div class="pp-lab">${o.label}</div>` : ''}
-  <div class="pp-row">${n != null ? `<b class="pp-n">${n}.</b>` : p.number ? `<b class="pp-n">${p.number}.</b>` : ''}<div class="pp-t">${math(p.body)}${o.pts !== false && p.points ? ` <span class="pp-p">[${p.points}점]</span>` : ''}</div></div>
-  ${p.box ? boxWrap(p.box) : ''}${p.image ? `<img class="pp-img" src="${esc(p.image)}" alt="문항 그림">` : ''}${chHTML(p)}</div>`;
+export const qHTML = (p, n = null, o = {}) => {
+  const parts = layoutOf(p), li = lastText(parts), first = parts[0]?.k === 't';
+  const num = n != null ? `<b class="pp-n">${n}.</b>` : p.number ? `<b class="pp-n">${p.number}.</b>` : '';
+  const pts = o.pts !== false && p.points ? ` <span class="pp-p">[${p.points}점]</span>` : '';
+  const rest = parts.map((x, k) => k === 0 && first ? '' : x.k === 't' ? `<div class="pp-tx">${math(x.v)}${k === li ? pts : ''}</div>` : x.k === 'box' ? boxWrap(p.box)
+    : x.k === 'img' ? `<img class="pp-img" src="${esc(p.image)}" alt="문항 그림">` : tableHTML(p.tables[x.i], math, 'pp-tb')).join('');
+  return `<div class="pp-q">${o.label ? `<div class="pp-lab">${o.label}</div>` : ''}
+  <div class="pp-row">${num}<div class="pp-t">${first ? math(parts[0].v) + (li === 0 ? pts : '') : li < 0 ? pts : ''}</div></div>
+  ${rest}${chHTML(p)}</div>`;
+};
 
 const isS = p => p.type === '단답형';
 // o: { title, period, area, sub, pts, gap(mm) } → 쪽 HTML 문자열

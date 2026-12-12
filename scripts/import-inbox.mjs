@@ -152,7 +152,7 @@ function toExams(f, parsed, now) {
     const r = repairFields({ ...it }), err = latexErrors(r) || [], c = codeFor(parsed.title, i, parsed.items.length); // 번호·코드는 AI가 아니라 파일 이름(제목)과 문항 순서로 정해요
     return {
       id: `${f.hash.slice(0, 8)}-${it.number}`, source: parsed.title, number: c.number, seq: c.seq, track: c.track, code: c.code,
-      body: r.body, box: r.box, choices: r.choices, answer: r.answer, solution: r.solution,
+      body: r.body, box: r.box, tables: it.tables || [], choices: r.choices, answer: r.answer, solution: r.solution,
       image: it.image, points: it.points, flags: it.flags, err,
       year: yearOf(parsed.title), type: typeOf(it), subject: subjectOfTrack(c.track) || SUBJECT, unit: '', topic: '', difficulty: '',
       srcFile: f.rel, srcHash: f.hash, createdAt: now, updatedAt: now,
