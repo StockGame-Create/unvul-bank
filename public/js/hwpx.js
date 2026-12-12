@@ -5,6 +5,7 @@
 import { latexToHnc } from './latex2hnc.js';
 import { T } from './hwpx-template.js';
 import { fixMath } from './util.js';
+import { layoutOf, lastText, stripMarks } from './tables.js';
 
 const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>';
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -141,6 +142,14 @@ function choiceParas(p) {
   }
   return [L(tableRun(rows, Array(cols).fill(Math.floor(TW / cols)), hs, BF_NONE))];
 }
+// 데이터 표(문항의 tables): 실선 표, 칸 글은 가운데 정렬. 칸 폭은 글 길이로 정하고, 단보다 넓으면 줄여요. (칸 안은 문단·수식이라 한글에서 그대로 편집돼요)
+function dataTable(t) {
+  const rows = t.rows, nc = rows[0].length;
+  let w = Array.from({ length: nc }, (_, c) => Math.max(1800, Math.max(...rows.map(r => plain(r[c] ?? '').length), 1) * 850 + 1200)); const tot = w.reduce((a, b) => a + b, 0);
+  if (tot > TW) w = w.map(x => Math.floor(x * TW / tot));
+  const hs = rows.map(r => Math.max(...r.map(lineH)) + 500);
+  return tableRun(rows.map(r => r.map(c => paragraphs(String(c)).map(x => para(x, '', CP)).join(''))), w, hs, BF_LINE, { mx: 141, my: 141, om: 283, va: 'CENTER' });
+}
 const pic = ({ id, W, H }) => `<hp:run charPrIDRef="0"><hp:pic id="${1200000000 + oid++}" zOrder="0" numberingType="PICTURE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" href="" groupLevel="0" instid="${1300000000 + oid}" reverse="0">`
   + `<hp:offset x="0" y="0"/><hp:orgSz width="${W}" height="${H}"/><hp:curSz width="${W}" height="${H}"/><hp:flip horizontal="0" vertical="0"/><hp:rotationInfo angle="0" centerX="${W >> 1}" centerY="${H >> 1}" rotateimage="1"/>`
   + '<hp:renderingInfo><hc:transMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:scaMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:rotMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/></hp:renderingInfo>'
@@ -150,9 +159,16 @@ const pic = ({ id, W, H }) => `<hp:run charPrIDRef="0"><hp:pic id="${1200000000 
 function problemParas(p, pc, src, pts) {
   const out = [];
   if (src && String(p.source ?? '').trim()) out.push(L(srcTable(String(p.source).trim()))); // 문항 위에 출처 표시
-  paragraphs(String(p.body ?? '') + (p.points && pts !== false ? ` [${p.points}점]` : '')).forEach((x, i) => out.push(L(x, i ? 0 : NP)));
-  if (pc) out.push(L(pic(pc))); else if (p.image) out.push(L(text('[그림 문항 - 그림은 인쇄 미리보기(PDF)에서 확인하세요]')));
-  if (p.box && String(p.box).trim()) out.push(L(boxTable(p.box)));
+  // 본문 글 · 조건 박스 · 그림 · 표를 본문에 적은 자리 표시([박스] [그림] [표1]) 순서대로, 없으면 박스 → 그림 → 표 순서로 놓아요. 번호("1.")는 맨 앞 문단에만 붙어요.
+  const parts = layoutOf(p), li = lastText(parts), ps = p.points && pts !== false ? ` [${p.points}점]` : '';
+  if (parts[0] && parts[0].k !== 't') out.push(L('', NP));
+  parts.forEach((x, i) => {
+    if (x.k === 't') paragraphs(x.v + (i === li ? ps : '')).forEach((r, j) => out.push(L(r, i === 0 && j === 0 ? NP : 0)));
+    else if (x.k === 'box') out.push(L(boxTable(p.box)));
+    else if (x.k === 'img') out.push(pc ? L(pic(pc)) : L(text('[그림 문항 - 그림은 인쇄 미리보기(PDF)에서 확인하세요]')));
+    else out.push(L(dataTable(p.tables[x.i]), CP));
+  });
+  if (li < 0 && ps) paragraphs(ps.trim()).forEach(r => out.push(L(r)));
   return out.concat(choiceParas(p));
 }
 // 문항 한 개가 차지할 높이를 어림해요 (HWPUNIT). 쪽당 문항 수를 정했을 때 아래 여백을 얼마나 줄지 계산하는 데 써요.
@@ -160,7 +176,8 @@ const CHAR_W = 820; // 글자 하나의 평균 너비 (한글·숫자·영문 �
 const textH = (s, w) => String(s).split(/\r?\n/).reduce((h, l) => h + Math.max(1, Math.ceil(plain(l).length * CHAR_W / w)) * lineH(l), 0);
 function estH(p, pc, src, pts) {
   let h = src && String(p.source ?? '').trim() ? 1500 : 0;
-  h += textH(String(p.body ?? '') + (p.points && pts !== false ? ` [${p.points}점]` : ''), TW);
+  h += textH(stripMarks(p.body) + (p.points && pts !== false ? ` [${p.points}점]` : ''), TW);
+  for (const t of p.tables || []) h += t.rows.reduce((s, r) => s + Math.max(...r.map(lineH)) + 500, 0) + 566;
   if (pc) h += pc.H + 566; else if (p.image) h += 1800;
   if (p.box && String(p.box).trim()) h += textH(p.box, TW - 1700) + 900 + 566;
   const c = (p.choices || []).filter(Boolean);

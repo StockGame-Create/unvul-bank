@@ -4,7 +4,9 @@ import { ic, icons } from './icons.js';
 import { latexToHnc } from './latex2hnc.js';
 import { probHTML } from './render.js';
 import { guessTopic } from './topic.js';
-let cur = null, cb = {}, tried = false, busy = false, curImg = '';
+import { mountTables } from './tbedit.js';
+import { cleanTables, copyTables } from './tables.js';
+let tb = null, cur = null, cb = {}, tried = false, busy = false, curImg = '';
 const TOOLS = [['분수', '\\frac{}{}'], ['√', '\\sqrt{}'], ['n제곱근', '\\sqrt[n]{}'], ['x²', '^{}'], ['x₁', '_{}'], ['∫', '\\int_{}^{}'], ['Σ', '\\sum_{k=1}^{n}'], ['lim', '\\lim_{x\\to }'],
   ['sin', '\\sin '], ['cos', '\\cos '], ['π', '\\pi '], ['θ', '\\theta '], ['≤', '\\le '], ['≥', '\\ge '], ['±', '\\pm '], ['·', '\\cdot '], ['∞', '\\infty '], ['경우', '\\begin{cases} a & (x>0) \\\\ b & (x\\le 0) \\end{cases}']];
 const val = id => $('#' + id).value.trim();
@@ -23,6 +25,13 @@ export function initEdit(handlers) {
   subjOpts();
   fillSel($('#eDiff'), DIFFS, '난이도 선택'); fillSel($('#eUnit'), [], '과목을 먼저 고르세요'); fillSel($('#eTopic'), [], '선택 안 함');
   $('#tools').innerHTML = TOOLS.map(([l], i) => `<button type="button" data-i="${i}">${l}</button>`).join('') + `<button type="button" data-wrap>${ic('braces')}$ $ 감싸기</button>`;
+  tb = mountTables($('#tbHost'), { onChange: () => { preview(); touch(); }, onMark: i => { // 본문의 커서 자리에 [표N] 한 줄을 넣어요
+    const ta = $('#eBody'), s = ta.selectionStart, pre = ta.value.slice(0, s), mk = `${pre && !pre.endsWith('\n') ? '\n' : ''}[표${i + 1}]\n`;
+    ta.setRangeText(mk, s, ta.selectionEnd, 'end'); ta.focus(); preview(); touch(); toast(`본문에 [표${i + 1}] 자리를 넣었어요`, 'info');
+  } });
+  document.querySelectorAll('#dlg [data-xt]').forEach(b => b.onclick = () => { // 추가 기능 탭 (지금은 표 하나, 나중에 기능을 더 붙일 수 있어요)
+    document.querySelectorAll('#dlg [data-xt]').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('#dlg [data-xp]').forEach(x => { x.hidden = x.dataset.xp !== b.dataset.xt; });
+  });
   $('#eBody').addEventListener('focus', () => target = 'eBody'); $('#eSol').addEventListener('focus', () => target = 'eSol');
   $('#tools').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -50,6 +59,7 @@ export function initEdit(handlers) {
 const collect = () => ({ ...(cur || {}), subject: val('eSubject'), unit: val('eUnit'), topic: val('eTopic'), difficulty: val('eDiff'),
   year: +val('eYear') || null, number: +($('#eNum')?.value || 0) || null, source: val('eSrc'), type: val('eType') || '객관식', points: +val('ePts') || null, box: fixMath(val('eBox')),
   choices: val('eType') === '단답형' ? [] : [0, 1, 2, 3, 4].map(i => fixMath(val('eCh' + i))), image: curImg,
+  tables: cleanTables(tb?.get()).map(t => ({ rows: t.rows.map(r => r.map(fixMath)) })),
   body: fixMath(val('eBody')), answer: fixMath(val('eAns')), solution: fixMath(val('eSol')) });
 function setImg(s) { curImg = s; const i = $('#eImgPv'); i.hidden = !s; if (s) i.src = s; $('#btnImgDel').hidden = !s; }
 async function imgData(f) { // 그림은 긴 변 800px로 줄여 저장해요 (저장 용량 절약)
@@ -74,6 +84,7 @@ async function save() {
 function preview() {
   const v = $('#eBody').value;
   $('#preview').innerHTML = v ? probHTML(collect(), { num: true }) : '<span class="lbl">본문을 입력하면 여기에 보여요</span>';
+  const nt = cleanTables(tb.get()).length; $('#tbCount').textContent = nt || '';
   $('#pvSol').innerHTML = math($('#eSol').value) || '<span class="lbl">풀이를 입력하면 여기에 보여요</span>';
   $('#hncOut').textContent = (fixMath(v + ' ' + val('eBox')).match(/\$[^$]+\$/g) || []).map(m => latexToHnc(m.slice(1, -1))).join('\n') || '(수식 없음)';
 }
@@ -83,7 +94,7 @@ async function fillByAI() {
   if ((val('eAns') || val('eSol')) && !confirm('이미 입력한 정답·풀이를 AI 결과로 바꿀까요?\n(취소하면 비어 있는 칸만 채워요)')) var keep = true;
   busy = true; $('#btnAI').disabled = true; msg.textContent = 'AI가 분석 중이에요…';
   try {
-    const x = (await api('/api/ai/analyze', { method: 'POST', body: { body, units: UNIT_LABELS, diffs: DIFFS } })).problems?.[0];
+    const x = (await api('/api/ai/analyze', { method: 'POST', body: { body, tables: collect().tables, units: UNIT_LABELS, diffs: DIFFS } })).problems?.[0];
     if (!x) throw new Error('AI가 결과를 주지 못했어요');
     const l = parseLabel(x.unit);
     if (l && !val('eSubject')) { $('#eSubject').value = l.subject; fillSel($('#eUnit'), unitsOf(l.subject), '단원 선택', l.unit); fillSel($('#eTopic'), topicsOf(l.subject, l.unit), '선택 안 함'); }
@@ -107,7 +118,7 @@ export function openEditor(p) {
   $('#eBody').value = p?.body || '';
   $('#eType').value = p?.type === '단답형' ? '단답형' : '객관식'; $('#chWrap').hidden = $('#eType').value === '단답형';
   $('#ePts').value = p?.points ? String(p.points) : ''; $('#eBox').value = p?.box || '';
-  [0, 1, 2, 3, 4].forEach(i => { $('#eCh' + i).value = p?.choices?.[i] || ''; }); setImg(p?.image || ''); $('#eAns').value = p?.answer || ''; $('#eSol').value = p?.solution || '';
+  [0, 1, 2, 3, 4].forEach(i => { $('#eCh' + i).value = p?.choices?.[i] || ''; }); setImg(p?.image || ''); tb.load(copyTables(p?.tables)); $('#eAns').value = p?.answer || ''; $('#eSol').value = p?.solution || '';
   $('#aiMsg').textContent = ''; $('#btnDel').hidden = !p;
   $('#eErr').hidden = true; document.querySelectorAll('#dlg [data-req]').forEach(l => l.classList.remove('bad'));
   preview(); icons(); $('#dlg').showModal();

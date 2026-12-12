@@ -80,7 +80,7 @@ async function library(env, users) {
     for (const p of list) {
       if (!done(p)) continue;
       items.push({ id: sub + ':' + p.id, subject: p.subject, unit: p.unit, topic: p.topic || '', difficulty: p.difficulty, year: p.year, source: p.source || '', type: p.type === '단답형' ? '단답형' : '객관식', points: Number.isInteger(p.points) ? p.points : null,
-        body: p.body, box: String(p.box || ''), choices: Array.isArray(p.choices) ? p.choices.slice(0, 5).map(c => String(c || '')) : [],
+        body: p.body, box: String(p.box || ''), tables: cleanTables(p.tables), choices: Array.isArray(p.choices) ? p.choices.slice(0, 5).map(c => String(c || '')) : [],
         image: /^data:image\/(jpeg|png|webp);base64,/.test(p.image || '') ? p.image : '', number: Number.isInteger(p.number) && p.number > 0 ? p.number : null, by: u.name || '선생님', t: p.updatedAt || 0 });
       ans.set(sub + ':' + p.id, { answer: p.answer, solution: String(p.solution || '') });
     }
@@ -93,6 +93,11 @@ async function library(env, users) {
 const XNAME = 'exams', DIFF = ['하', '중', '상', '최상'], ERRS = ['001', '002']; // 오류 코드: 001 = LaTeX 수식 오류, 002 = 수식 표기 잔재(오류 없이 그려지지만 모양이 틀림)
 let XL = { at: 0, items: [], ans: new Map() };
 const str = (v, n) => String(v ?? '').slice(0, n);
+// 문항 속 표: [{ rows: [[칸…]…] }] — 8개·30행·12열·칸 300자까지, 모든 행의 칸 수를 맞추고 빈 표는 버려요 (public/js/tables.js 와 같은 규칙)
+const cleanTables = a => (Array.isArray(a) ? a : []).slice(0, 8).map(t => {
+  const rows = (Array.isArray(t?.rows) ? t.rows : []).slice(0, 30).map(r => (Array.isArray(r) ? r : []).slice(0, 12).map(c => str(c, 300))), w = Math.max(0, ...rows.map(r => r.length));
+  return w && rows.some(r => r.some(c => c.trim())) ? { rows: rows.map(r => [...r, ...Array(w - r.length).fill('')]) } : null;
+}).filter(Boolean);
 const intIn = (v, a, b) => Number.isInteger(v) && v >= a && v <= b ? v : null;
 const normB = s => String(s || '').replace(/[\s$]/g, '');
 function cleanX(p) { // 관리자가 보낸 문항을 검사·정리 (필수: 과목·난이도·출제연도·본문)
@@ -100,7 +105,7 @@ function cleanX(p) { // 관리자가 보낸 문항을 검사·정리 (필수: �
   const body = str(p.body, 8000).trim(), subject = str(p.subject, 40).trim(), year = intIn(p.year, 1990, 2100), difficulty = DIFF.includes(p.difficulty) ? p.difficulty : '';
   if (!body || !subject || !year || !difficulty) return null;
   return { id: crypto.randomUUID(), subject, unit: str(p.unit, 40), topic: str(p.topic, 40), difficulty, year, source: str(p.source, 120).trim(), number: intIn(p.number, 1, 999), seq: intIn(p.seq, 1, 999), track: str(p.track, 2).trim(), code: str(p.code, 20).trim(),
-    type: p.type === '단답형' ? '단답형' : '객관식', points: intIn(p.points, 1, 20), body, box: str(p.box, 4000), choices: Array.isArray(p.choices) ? p.choices.slice(0, 5).map(c => str(c, 500)) : [],
+    type: p.type === '단답형' ? '단답형' : '객관식', points: intIn(p.points, 1, 20), body, box: str(p.box, 4000), tables: cleanTables(p.tables), choices: Array.isArray(p.choices) ? p.choices.slice(0, 5).map(c => str(c, 500)) : [],
     image: /^data:image\/(jpeg|png|webp);base64,/.test(p.image || '') && p.image.length < 600000 ? p.image : '', answer: str(p.answer, 500).trim(), solution: str(p.solution, 8000), err: Array.isArray(p.err) ? p.err.filter(c => ERRS.includes(c)) : [], updatedAt: Date.now() };
 }
 function applyX(q, b) { // 관리자가 보낸 수정 내용을 문항에 반영 (보낸 항목만)
@@ -111,6 +116,7 @@ function applyX(q, b) { // 관리자가 보낸 수정 내용을 문항에 반영
   if (typeof b.code === 'string') q.code = str(b.code, 20).trim(); if (typeof b.track === 'string') q.track = str(b.track, 2).trim();
   if (typeof b.body === 'string' && b.body.trim()) q.body = str(b.body, 8000);
   if (typeof b.box === 'string') q.box = str(b.box, 4000);
+  if (Array.isArray(b.tables)) q.tables = cleanTables(b.tables);
   if (Array.isArray(b.choices)) q.choices = b.choices.slice(0, 5).map(c => str(c, 500));
   if (typeof b.answer === 'string') q.answer = str(b.answer, 500).trim(); if (typeof b.solution === 'string') q.solution = str(b.solution, 8000);
   if (Array.isArray(b.err)) q.err = b.err.filter(c => ERRS.includes(c));
@@ -120,7 +126,7 @@ async function examLib(env) {
   if (Date.now() - XL.at < 60000) return XL;
   const c = await load(env, XNAME), list = Array.isArray(c.data) ? c.data : [], items = [], ans = new Map();
   for (const p of list) {
-    items.push({ id: p.id, subject: p.subject, unit: p.unit || '', topic: p.topic || '', difficulty: p.difficulty, year: p.year, source: p.source || '', type: p.type, points: p.points ?? null, body: p.body, box: p.box || '',
+    items.push({ id: p.id, subject: p.subject, unit: p.unit || '', topic: p.topic || '', difficulty: p.difficulty, year: p.year, source: p.source || '', type: p.type, points: p.points ?? null, body: p.body, box: p.box || '', tables: cleanTables(p.tables),
       choices: p.choices || [], image: p.image || '', number: p.number ?? null, seq: p.seq ?? p.number ?? null, track: p.track || '', code: p.code || '', err: p.err || [], by: '', t: p.updatedAt || 0 });
     ans.set(p.id, { answer: p.answer || '', solution: p.solution || '' });
   }

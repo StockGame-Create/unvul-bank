@@ -17,6 +17,22 @@ ANS: <정답. 확실하지 않으면 비워 둠>
 BODY:
 <문항 본문>`;
 
+// 추출용: 조건 박스(BOX)와 표(TABLE)를 따로 받아요. 본문에는 그것들이 놓인 자리만 한 줄로 적어요.
+const FORMAT_X = `각 문항을 아래 형식으로만 출력하세요. 코드블록(\`\`\`)이나 다른 설명은 쓰지 마세요.
+=====
+UNIT: <단원 목록 중 하나>
+DIFF: <난이도 목록 중 하나>
+ANS: <정답. 확실하지 않으면 비워 둠>
+BODY:
+<문항 본문. 박스·표가 놓인 자리에는 [박스], [표1], [표2] 처럼 그 말만 한 줄로 따로 씁니다>
+BOX:
+<조건 박스 안의 글. 박스가 없으면 BOX: 줄째로 생략>
+TABLE:
+<표 하나의 내용. 표가 여러 개면 TABLE: 줄부터 다시 반복. 표가 없으면 생략>`;
+const RULES_X = `- 실선 상자(<보 기>, 조건 (가)(나), 시행 설명 상자)는 안의 글만 BOX: 아래에 옮기고, 본문에는 상자가 놓인 자리에 [박스] 한 줄을 씁니다. <보 기> 제목이 있으면 BOX의 첫 줄에 <보 기> 로 씁니다.
+- 데이터 표(확률분포표, 표준정규분포표 등 칸이 있는 표)는 그림이 아니라 TABLE: 아래에 옮기세요. 한 줄이 표의 한 행이고 칸은 | 로 구분하며, 모든 행의 칸 수는 같아야 합니다. 빈 칸도 | 로 자리를 맞추세요. 본문에는 표가 놓인 자리에 [표1], [표2] 한 줄을 씁니다(표 번호는 TABLE 순서).
+- 표의 칸 글도 수식은 $...$ 로 씁니다. 칸 구분이 아닌 | 가 수식에 필요하면 \\lvert \\rvert, \\mid 를 쓰세요.
+- 표나 상자는 [그림: …] 으로 쓰지 말고, 진짜 그림·그래프만 [그림: …] 으로 씁니다. 표 위·아래의 제목·설명 글은 본문에 둡니다.`;
 const RULES = `- 수식은 모두 $...$ 안에 LaTeX로 씁니다. (예: $\\frac{1}{2}x^2$) \\( \\) 나 $$ 는 쓰지 마세요. 수식이 아닌 글은 $ 밖에 둡니다.
 - 문항 번호와 배점 표기([3점] 등)는 본문에서 뺍니다.
 - 선택지는 ①~⑤ 기호를 유지하고 한 줄에 하나씩 씁니다.
@@ -78,16 +94,38 @@ async function gemini(env, system, parts, max, read) {
 
 // JSON 대신 구분자 형식을 쓰는 이유: LaTeX의 \f, \t, \n 같은 역슬래시가 JSON 이스케이프와 충돌해 수식이 깨지기 때문
 const fix = s => s.replace(/\\\(|\\\)|\\\[|\\\]/g, '$').replace(/\$\$/g, '$');
+// 표: 줄 → 칸. | 로 나누되 $…$ 수식 안의 | 는 그대로 둬요. 모든 행의 칸 수를 맞추고, 크기를 제한해요. (public/js/tables.js 와 같은 규칙)
+const splitCells = l => {
+  const out = [], s = String(l); let cur = '', m = false;
+  for (let i = 0; i < s.length; i++) { const c = s[i]; if (c === '\\') { cur += c + (s[i + 1] ?? ''); i++; continue; } if (c === '$') m = !m; if (c === '|' && !m) { out.push(cur.trim()); cur = ''; } else cur += c; }
+  out.push(cur.trim()); if (s.trim().startsWith('|')) out.shift(); if (s.trim().endsWith('|')) out.pop(); return out;
+};
+const cleanTables = a => (Array.isArray(a) ? a : []).slice(0, 8).map(t => {
+  const rows = (t?.rows || []).slice(0, 30).map(r => r.slice(0, 12).map(c => fix(String(c ?? '')).slice(0, 300))), w = Math.max(0, ...rows.map(r => r.length));
+  return w && rows.some(r => r.some(c => c.trim())) ? { rows: rows.map(r => [...r, ...Array(w - r.length).fill('')]) } : null;
+}).filter(Boolean);
+const tableOf = lines => cleanTables([{ rows: lines.filter(l => l.trim() && !/^[\s|:\-]+$/.test(l)).map(splitCells) }])[0] || null;
+const tablesText = a => cleanTables(a).map((t, i) => `[표 ${i + 1}]\n${t.rows.map(r => r.join(' | ')).join('\n')}`).join('\n\n');
+// 문항 하나의 글을 BODY / BOX / TABLE / SOLUTION 구역으로 나눠요 (BODY 앞의 UNIT·DIFF·ANS 줄은 따로 읽어요)
+function sections(b) {
+  const o = { BODY: [], BOX: [], SOLUTION: [] }, tabs = []; let key = null;
+  for (const line of b.split('\n')) {
+    let m;
+    if ((m = /^(BODY|BOX|SOLUTION):[ \t]?(.*)$/.exec(line))) { key = m[1]; if (m[2].trim()) o[key].push(m[2]); }
+    else if (/^TABLE\d*:/.test(line)) { key = 'TABLE'; tabs.push([]); }
+    else if (/^(UNIT|DIFF|ANS):/.test(line)) key = null;
+    else if (key === 'TABLE') tabs[tabs.length - 1].push(line);
+    else if (key) o[key].push(line);
+  }
+  return { body: o.BODY.join('\n').trim(), box: o.BOX.join('\n').trim(), solution: o.SOLUTION.join('\n').trim(), tables: tabs.map(tableOf).filter(Boolean) };
+}
 function parse(t, units, diffs) {
   return t.replace(/^```\w*\s*$/gm, '').split(/^=====\s*$/m).map(b => b.trim()).filter(Boolean).map(b => {
-    const g = k => (new RegExp(`^${k}:[ \\t]*(.*)$`, 'm').exec(b)?.[1] || '').trim();
-    const i = b.search(/^BODY:/m), j = b.search(/^SOLUTION:/m);
+    const g = k => (new RegExp(`^${k}:[ \\t]*(.*)$`, 'm').exec(b)?.[1] || '').trim(), x = sections(b);
     return {
       unit: units.includes(g('UNIT')) ? g('UNIT') : units[units.length - 1],
       difficulty: diffs.includes(g('DIFF')) ? g('DIFF') : (diffs[1] ?? diffs[0]),
-      answer: fix(g('ANS')),
-      body: i < 0 ? '' : fix(b.slice(i + 5, j > i ? j : undefined).trim()),
-      solution: j < 0 ? '' : fix(b.slice(j + 9).trim()),
+      answer: fix(g('ANS')), body: fix(x.body), box: fix(x.box), tables: x.tables, solution: fix(x.solution),
     };
   }).filter(p => p.body);
 }
@@ -107,12 +145,13 @@ function parseCls(t, n, units, diffs) {
 function parseFix(t) {
   const out = {}; let key = null;
   for (const line of t.replace(/^```\w*\s*$/gm, '').split('\n')) {
-    const m = /^(BODY|BOX|C[1-5]|ANS|SOLUTION):[ \t]?(.*)$/.exec(line);
+    const m = /^(BODY|BOX|C[1-5]|ANS|SOLUTION|TABLE[1-8]):[ \t]?(.*)$/.exec(line);
     if (m) { key = m[1]; out[key] = m[2]; } else if (key) out[key] += '\n' + line;
   }
   const g = k => fix(String(out[k] ?? '').trim());
   if (!g('BODY')) return null;
-  return { body: g('BODY'), box: g('BOX'), choices: [1, 2, 3, 4, 5].map(i => g('C' + i)), answer: g('ANS'), solution: g('SOLUTION') };
+  const tables = [1, 2, 3, 4, 5, 6, 7, 8].map(i => (out['TABLE' + i] === undefined ? null : tableOf(String(out['TABLE' + i]).split('\n')))).filter(Boolean);
+  return { body: g('BODY'), box: g('BOX'), tables, choices: [1, 2, 3, 4, 5].map(i => g('C' + i)), answer: g('ANS'), solution: g('SOLUTION') };
 }
 
 export async function handleAI(req, env, path) {
@@ -124,7 +163,7 @@ export async function handleAI(req, env, path) {
   try {
     if (path === '/api/ai/extract') {
       if (!['image', 'pdf'].includes(b.kind) || typeof b.data !== 'string' || b.data.length > 19e6) return J({ error: '파일이 너무 크거나 형식이 올바르지 않아요' }, 400);
-      const sys = `당신은 한국 고등학교 수학 문제를 디지털화하는 도우미입니다. 주어진 시험지에서 문항을 빠짐없이 순서대로 추출하세요.\n${lists}\n${RULES}\n${FORMAT}`;
+      const sys = `당신은 한국 고등학교 수학 문제를 디지털화하는 도우미입니다. 주어진 시험지에서 문항을 빠짐없이 순서대로 추출하세요.\n${lists}\n${RULES}\n${RULES_X}\n${FORMAT_X}`;
       const file = { inlineData: { mimeType: b.kind === 'pdf' ? 'application/pdf' : 'image/jpeg', data: b.data } };
       const r = await gemini(env, sys, [file, { text: '이 파일의 모든 문항을 추출하세요.' }], 16000, t => parse(t, units, diffs));
       return J({ problems: r.out, truncated: r.cut, model: r.model });
@@ -132,15 +171,16 @@ export async function handleAI(req, env, path) {
     if (path === '/api/ai/analyze') {
       if (typeof b.body !== 'string' || !b.body.trim() || b.body.length > 8000) return J({ error: '본문이 비었거나 너무 길어요' }, 400);
       const sys = `당신은 한국 고등학교 수학 교사 보조입니다. 문항 하나를 분류하고 풀어 주세요.\n${lists}\n${RULES}\n${FORMAT}\nSOLUTION:\n<풀이: 핵심 단계만 간결하게, 수식은 $...$>`;
-      const r = await gemini(env, sys, [{ text: b.body }], 8000, t => parse(t, units, diffs));
+      const tt = tablesText(b.tables), r = await gemini(env, sys, [{ text: b.body + (tt ? '\n\n' + tt : '') }], 8000, t => parse(t, units, diffs)); // 표는 글로 풀어서 함께 보여 줘요
       return J({ problems: r.out, model: r.model });
     }
     if (path === '/api/ai/fix') { // 한 문항의 수식(LaTeX)을 다시 고쳐 써요. 내용은 그대로, 표기만.
       const g = k => (typeof b[k] === 'string' ? b[k] : ''), ch = Array.isArray(b.choices) ? b.choices.slice(0, 5).map(c => String(c ?? '')) : [];
-      if (!g('body').trim() || g('body').length + g('box').length + g('solution').length + ch.join('').length > 20000) return J({ error: '본문이 비었거나 너무 길어요' }, 400);
+      const tabs = cleanTables(b.tables);
+      if (!g('body').trim() || g('body').length + g('box').length + g('solution').length + ch.join('').length + JSON.stringify(tabs).length > 20000) return J({ error: '본문이 비었거나 너무 길어요' }, 400);
       const hints = Array.isArray(b.hints) ? b.hints.slice(0, 6).map(h => String(h).slice(0, 160)) : [];
-      const sys = `당신은 한국 고등학교 수학 문항의 LaTeX를 바로잡는 도우미입니다. 글·숫자·내용은 바꾸지 말고 수식 표기만 고치세요. 문제를 새로 풀거나 정답을 바꾸지 마세요.\n${RULES}\n- 한글 수식 편집기 문법이 남아 있으면 LaTeX로 바꾸세요. (예: {a} over {b} → \\frac{a}{b}, sqrt{x} → \\sqrt{x}, rarrow → \\to, left( right) → \\left( \\right) )\n- 입력 끝의 [KaTeX 오류 위치]는 렌더링에 실패한 부분이니 그곳을 우선 고치세요.\n출력은 아래 형식으로만 쓰고 코드블록이나 설명은 쓰지 마세요. 없는 항목은 비워 둡니다.\nBODY:\n<본문>\nBOX:\n<조건 박스>\nC1: <선택지 1>\nC2: <선택지 2>\nC3: <선택지 3>\nC4: <선택지 4>\nC5: <선택지 5>\nANS: <정답>\nSOLUTION:\n<풀이>`;
-      const text = `BODY:\n${g('body')}\nBOX:\n${g('box')}\n${[0, 1, 2, 3, 4].map(i => `C${i + 1}: ${ch[i] || ''}`).join('\n')}\nANS: ${g('answer')}\nSOLUTION:\n${g('solution')}` + (hints.length ? `\n\n[KaTeX 오류 위치]\n${hints.join('\n')}` : '');
+      const sys = `당신은 한국 고등학교 수학 문항의 LaTeX를 바로잡는 도우미입니다. 글·숫자·내용은 바꾸지 말고 수식 표기만 고치세요. 문제를 새로 풀거나 정답을 바꾸지 마세요.\n${RULES}\n- 한글 수식 편집기 문법이 남아 있으면 LaTeX로 바꾸세요. (예: {a} over {b} → \\frac{a}{b}, sqrt{x} → \\sqrt{x}, rarrow → \\to, left( right) → \\left( \\right) )\n- 입력 끝의 [KaTeX 오류 위치]는 렌더링에 실패한 부분이니 그곳을 우선 고치세요.\n표(TABLE1:, TABLE2: …)는 한 줄이 한 행이고 칸은 | 로 구분하며, 칸 수와 행 수는 그대로 두세요. 표 칸 안의 수식도 같은 규칙으로 고칩니다. 입력에 표가 없으면 TABLE 항목은 쓰지 마세요.\n출력은 아래 형식으로만 쓰고 코드블록이나 설명은 쓰지 마세요. 없는 항목은 비워 둡니다.\nBODY:\n<본문>\nBOX:\n<조건 박스>\nTABLE1:\n<표 1>\nC1: <선택지 1>\nC2: <선택지 2>\nC3: <선택지 3>\nC4: <선택지 4>\nC5: <선택지 5>\nANS: <정답>\nSOLUTION:\n<풀이>`;
+      const text = `BODY:\n${g('body')}\nBOX:\n${g('box')}\n${[0, 1, 2, 3, 4].map(i => `C${i + 1}: ${ch[i] || ''}`).join('\n')}\nANS: ${g('answer')}\nSOLUTION:\n${g('solution')}` + tabs.map((t, i) => `\nTABLE${i + 1}:\n${t.rows.map(r => r.join(' | ')).join('\n')}`).join('') + (hints.length ? `\n\n[KaTeX 오류 위치]\n${hints.join('\n')}` : '');
       const r = await gemini(env, sys, [{ text }], 8000, t => parseFix(t));
       return J({ fixed: r.out, model: r.model });
     }
