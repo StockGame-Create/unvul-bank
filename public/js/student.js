@@ -2,12 +2,14 @@
 import { mountLibrary } from './library.js';
 import { $ } from './util.js';
 import { icons } from './icons.js';
-let examMounted = false;
+import { mountSolve } from './solve.js';
+let examMounted = false, solveMounted = false;
 function tab(name) {
   document.querySelectorAll('.tab').forEach(t => { const on = t.dataset.tab === name; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
-  $('#libRoot').hidden = name !== 'lib'; $('#examRoot').hidden = name !== 'exam';
+  $('#solveRoot').hidden = name !== 'solve'; $('#libRoot').hidden = name !== 'lib'; $('#examRoot').hidden = name !== 'exam'; $('#libHint').hidden = name !== 'lib';
+  if (name === 'solve' && !solveMounted) { solveMounted = true; mountSolve($('#solveRoot')); }
   if (name === 'exam' && !examMounted) { examMounted = true; mountLibrary($('#examRoot'), { exam: true, api: '/api/exam', title: '평가원·교육청' }); }
-  history.replaceState(null, '', name === 'exam' ? '#exam' : location.pathname); icons();
+  history.replaceState(null, '', name === 'solve' ? location.pathname : '#' + name); icons();
 }
 (async () => {
   const r = await fetch('/api/me').catch(() => null);
@@ -16,5 +18,5 @@ function tab(name) {
   if (me) { $('#who').textContent = me.name; if (me.role !== 'student') $('#goTeacher').hidden = false; }
   $('#btnOut').onclick = async () => { await fetch('/auth/logout', { method: 'POST' }); location.href = '/'; };
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => tab(t.dataset.tab));
-  mountLibrary($('#libRoot')); tab(location.hash === '#exam' ? 'exam' : 'lib'); icons();
+  mountLibrary($('#libRoot')); tab(['lib', 'exam'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'solve'); icons();
 })();

@@ -132,6 +132,19 @@ async function mutateX(env, fn) { // fn(list) → { list, info, skip? }  (skip�
   return r.info;
 }
 
+// ── 문제 풀기: 시험지(문항 모음) 저장·공유. 문항 자체는 복사하지 않고 (자료실 'l' / 평가원·교육청 'x') 참조만 저장해요.
+const SNAME = 'sets'; let SL = { at: 0, list: [] };
+async function setsLoad(env) {
+  if (Date.now() - SL.at < 10000) return SL.list;
+  const c = await load(env, SNAME); SL = { at: Date.now(), list: Array.isArray(c.data) ? c.data : [] }; return SL.list;
+}
+async function mutateS(env, fn) { // fn(list) → { list, info, skip? }
+  const c = await load(env, SNAME), r = fn(Array.isArray(c.data) ? c.data : []);
+  if (!r.skip) { await save(env, SNAME, c, r.list); SL = { at: 0, list: [] }; }
+  return r.info;
+}
+const maskName = n => { const a = [...String(n || '학생')]; return a[0] + '*'.repeat(Math.max(1, Math.min(3, a.length - 1))); }; // 학생 이름은 일부만 보여요
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname;
@@ -204,6 +217,32 @@ export default {
           await mutateUsers(env, u => { u[sub].status = status; u[sub].decidedAt = Date.now(); });
           return J({ ok: true });
         }
+      }
+      if (p === '/api/solve/answers' && req.method === 'POST') { // 제출한 뒤 채점용으로만 정답·풀이를 내려줘요 (로그인한 누구나)
+        const b = await req.json().catch(() => ({})), pick = a => (Array.isArray(a) ? a.slice(0, 200).map(String) : []);
+        const lib = (await library(env, users)).ans, ex = (await examLib(env)).ans, out = { lib: {}, exam: {} };
+        pick(b.lib).forEach(id => { const a = lib.get(id); if (a) out.lib[id] = a; });
+        pick(b.exam).forEach(id => { const a = ex.get(id); if (a) out.exam[id] = a; });
+        return J(out);
+      }
+      if (p === '/api/sets' && req.method === 'GET') { // 공유된 시험지 + 내가 만든 시험지
+        const list = await setsLoad(env);
+        return J({ sets: list.filter(x => x.shared || x.sub === s.sub).map(({ sub, ...x }) => ({ ...x, mine: sub === s.sub })).sort((a, b) => b.at - a.at).slice(0, 300) });
+      }
+      if (p === '/api/sets/save' && req.method === 'POST') {
+        const b = await req.json().catch(() => ({})), title = str(b.title, 60).trim(), minutes = intIn(Math.round(+b.minutes || 0), 0, 300) ?? 0;
+        const refs = (Array.isArray(b.refs) ? b.refs : []).slice(0, 100).filter(r => r && (r.k === 'l' || r.k === 'x') && typeof r.id === 'string' && r.id.length < 80).map(r => ({ k: r.k, id: r.id }));
+        if (!title || !refs.length) return J({ error: '제목과 문항을 채워 주세요' }, 400);
+        const by = role === 'student' ? maskName(s.name) : s.name + ' 선생님';
+        const info = await mutateS(env, list => {
+          if (list.filter(x => x.sub === s.sub).length >= 50) return { list, info: { full: true }, skip: true };
+          const set = { id: crypto.randomUUID(), sub: s.sub, by, title, minutes, refs, shared: !!b.shared, at: Date.now() }; list.push(set); return { list, info: { id: set.id } };
+        });
+        return info.full ? J({ error: '시험지는 한 사람당 50개까지 만들 수 있어요' }, 400) : J(info);
+      }
+      if (p === '/api/sets/delete' && req.method === 'POST') {
+        const b = await req.json().catch(() => ({})), id = String(b.id || '');
+        return J(await mutateS(env, list => { const keep = list.filter(x => x.id !== id || !(x.sub === s.sub || role === 'admin')); return { list: keep, info: { removed: list.length - keep.length }, skip: keep.length === list.length }; }));
       }
       if (p.startsWith('/api/exam/')) { // 평가원·교육청: 열람은 누구나, 올리기·고치기·지우기는 관리자만
         const act = p.slice(10);
