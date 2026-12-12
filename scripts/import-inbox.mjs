@@ -51,6 +51,7 @@ for (const f of fs.readdirSync(UTIL_DIR).filter(f => f.endsWith('.js'))) {
 const load = f => import(pathToFileURL(path.join(tmp, f)).href);
 const { readHml } = await load('hml-read.js');
 const U = await load('util.js'), { repairFields, latexErrors } = U;
+const { codeFor, fillCodes, subjectOfTrack } = await load('examcode.js'); // 문항 코드 (예: 271107, 271124-확) — 앱의 평가원·교육청 검색이 이 코드를 써요
 
 // ── GitHub Release (서버 worker 의 load/save, fix-exams.mjs 와 같은 방식)
 const gh = (url, init = {}) => fetch(url, { ...init, headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'unvul-bank-import', 'X-GitHub-Api-Version': '2022-11-28', ...init.headers } });
@@ -80,7 +81,7 @@ for (const d of dirs) for (const p of walk(d)) {
 // 제목의 첫 'OOOO년'을 출제연도로 써요 (예: '2025년(2026학년도) 평가원 …' → 2025). 못 찾으면 null
 const yearOf = t => { const m = /(\d{4})\s*년/.exec(String(t || '')); return m ? +m[1] : null; };
 const typeOf = p => (p.choices || []).length || (p.flags || []).includes('선지가 그림') ? '객관식' : '단답형';
-const needsMeta = p => p.srcHash && (p.year === undefined || !p.type); // 이 스크립트로 넣었는데 연도·유형이 빠진 문항(앱 카드의 'NaN년')
+const needsMeta = p => p.srcHash && (p.year === undefined || !p.type || p.code === undefined); // code === undefined: 코드가 생기기 전에 넣은 문항도 이번에 채워요 // 이 스크립트로 넣었는데 연도·유형이 빠진 문항(앱 카드의 'NaN년')
 
 // ── 단원·난이도 자동 분류 (Gemini). 풀지 않고 분류만 해요. 문항 40개를 한 번에 묻고, 한도에 걸리면 다음 모델로 넘어가요.
 const GKEY = (env.GEMINI_API_KEY || '').trim(), CLASSIFY = !/^(0|false|no)$/i.test(env.CLASSIFY || '1');
@@ -147,13 +148,13 @@ async function classify(items) {
 
 // ── 문항 만들기: 읽은 문항에 앱과 같은 수식 고치기·오류 표시를 해요
 function toExams(f, parsed, now) {
-  return parsed.items.map(it => {
-    const r = repairFields({ ...it }), err = latexErrors(r) || [];
+  return parsed.items.map((it, i) => {
+    const r = repairFields({ ...it }), err = latexErrors(r) || [], c = codeFor(parsed.title, i, parsed.items.length); // 번호·코드는 AI가 아니라 파일 이름(제목)과 문항 순서로 정해요
     return {
-      id: `${f.hash.slice(0, 8)}-${it.number}`, source: parsed.title, number: it.number,
+      id: `${f.hash.slice(0, 8)}-${it.number}`, source: parsed.title, number: c.number, seq: c.seq, track: c.track, code: c.code,
       body: r.body, box: r.box, choices: r.choices, answer: r.answer, solution: r.solution,
       image: it.image, points: it.points, flags: it.flags, err,
-      year: yearOf(parsed.title), type: typeOf(it), subject: SUBJECT, unit: '', topic: '', difficulty: '',
+      year: yearOf(parsed.title), type: typeOf(it), subject: subjectOfTrack(c.track) || SUBJECT, unit: '', topic: '', difficulty: '',
       srcFile: f.rel, srcHash: f.hash, createdAt: now, updatedAt: now,
     };
   });
@@ -178,11 +179,16 @@ for (let attempt = 1; attempt <= 3 && !done; attempt++) {
   const { rel, cur, list } = st, have = hashesOf(list), now = Date.now();
   if (cur) { fs.mkdirSync('backup', { recursive: true }); fs.writeFileSync(`backup/${NAME}-${cur.rev}.json`, JSON.stringify(list)); } // 저장 전에 원본 먼저 보관
   const base = list.map(p => needsMeta(p) ? { ...p, year: p.year ?? yearOf(p.source), type: p.type || typeOf(p), updatedAt: now } : p), patched = list.filter(needsMeta).length;
+  const coded = fillCodes(base.filter(p => p.srcHash && p.code === undefined)); // 예전에 넣은 문항에 코드·선택과목 표시를 채워요
+  base.forEach(p => { // 선택과목(확·미·기) 문항은 과목이 정해져 있어요. 예전에 AI가 다른 과목으로 넣었다면 바로잡고, 단원·난이도는 다시 분류해요
+    if (p.srcHash && p.track) { const sj = subjectOfTrack(p.track); if (p.subject !== sj) { p.subject = sj; if (!U.unitsOf(sj).includes(p.unit)) { p.unit = ''; p.topic = ''; p.difficulty = ''; } p.updatedAt = now; } }
+    if (p.srcHash && p.code === undefined) p.code = '';
+  });
   const add = [], rows = [], titles = new Set(list.map(p => p.source));
   for (const { f, r } of parsed) {
     if (have.has(f.hash)) { skipped.push(f); continue; } // 그 사이 다른 곳에서 넣었다면 건너뛰어요
     const ex = toExams(f, r, now); add.push(...ex);
-    rows.push({ f, title: r.title, n: ex.length, flag: ex.filter(x => x.flags.length).length, err: ex.filter(x => x.err.length).length, same: titles.has(r.title) });
+    rows.push({ f, title: r.title, codes: ex.length ? `${ex[0].code || '-'} ~ ${ex[ex.length - 1].code || '-'}` : '', n: ex.length, flag: ex.filter(x => x.flags.length).length, err: ex.filter(x => x.err.length).length, same: titles.has(r.title) });
   }
   // 단원·난이도 분류: 저장할 때만 (읽기만 하는 실행에서는 AI를 부르지 않아요). 충돌로 다시 시도해도 같은 문항을 또 묻지 않게 기억해 둬요.
   const targets = [...base, ...add].filter(needsClass); let cl = { ok: 0, bad: 0, error: '' }, clsNote = '';
@@ -198,13 +204,13 @@ for (let attempt = 1; attempt <= 3 && !done; attempt++) {
   } else if (targets.length) clsNote = `- 단원·난이도가 비어 있는 문항 ${targets.length}개 (저장할 때 AI로 채워요)`;
   const classified = targets.filter(p => p.difficulty).length;
   const L = [`## 시험지 가져오기 ${APPLY ? '' : '(읽기만 · 저장 안 함)'}`, '',
-    `- 찾은 폴더: ${dirs.join(', ') || '없음'} · HML ${files.length}개`, `- 새로 넣을 문항: **${add.length}** (${rows.length}개 파일)`, `- 이미 들어 있어서 건너뜀: ${skipped.length}개${dup.length ? ` · 폴더끼리 겹침 ${dup.length}개` : ''}`, `- 읽지 못한 파일: **${failed.length}**`, `- 연도·유형을 채운 기존 문항: ${patched}`, ...(clsNote ? [clsNote] : []), ''];
-  if (rows.length) { L.push('| 파일 | 시험 이름 | 문항 | 확인 필요 | 수식 오류 |', '|---|---|---|---|---|'); rows.forEach(x => L.push(`| ${x.f.rel} | ${x.title}${x.same ? ' ⚠️같은 이름이 이미 있어요' : ''} | ${x.n} | ${x.flag} | ${x.err} |`)); L.push(''); }
+    `- 찾은 폴더: ${dirs.join(', ') || '없음'} · HML ${files.length}개`, `- 새로 넣을 문항: **${add.length}** (${rows.length}개 파일)`, `- 이미 들어 있어서 건너뜀: ${skipped.length}개${dup.length ? ` · 폴더끼리 겹침 ${dup.length}개` : ''}`, `- 읽지 못한 파일: **${failed.length}**`, `- 연도·유형을 채운 기존 문항: ${patched}`, `- 코드를 새로 붙인 기존 문항: ${coded}`, ...(clsNote ? [clsNote] : []), ''];
+  if (rows.length) { L.push('| 파일 | 시험 이름 | 코드 | 문항 | 확인 필요 | 수식 오류 |', '|---|---|---|---|---|---|'); rows.forEach(x => L.push(`| ${x.f.rel} | ${x.title}${x.same ? ' ⚠️같은 이름이 이미 있어요' : ''} | ${x.codes || '코드 없음'} | ${x.n} | ${x.flag} | ${x.err} |`)); L.push(''); }
   if (failed.length) { L.push('읽지 못한 파일:', ...failed.map(x => `- ${x.f.rel} — ${x.msg}`), ''); }
   const flagged = add.filter(x => x.flags.length || x.err.length).slice(0, 100);
-  if (flagged.length) { L.push('확인이 필요한 문항 (최대 100개):', ...flagged.map(x => `- ${x.source} ${x.number}번 — ${[...x.flags, ...x.err.map(e => '오류 ' + e)].join(', ')}`), ''); }
+  if (flagged.length) { L.push('확인이 필요한 문항 (최대 100개):', ...flagged.map(x => `- ${x.source} ${x.code || x.number + '번'} — ${[...x.flags, ...x.err.map(e => '오류 ' + e)].join(', ')}`), ''); }
   const note = [];
-  if (APPLY && (add.length || patched || classified)) {
+  if (APPLY && (add.length || patched || coded || classified)) {
     const again = examAssets(await release())[0]; // 쓰기 직전에 다시 확인: 그 사이 바뀌었다면 처음부터 다시
     if ((again?.rev ?? 0) !== (cur?.rev ?? 0)) { console.log(`다른 곳에서 먼저 저장했어요. 다시 시도해요 (${attempt}/3)`); continue; }
     const rev = Math.max(Date.now(), (cur?.rev ?? 0) + 1);
