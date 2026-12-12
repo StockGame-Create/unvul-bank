@@ -1,0 +1,46 @@
+name: inbox 폴더 비우기
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: '실제로 지울까요? (끄면 지울 파일 목록만 보여 줘요)'
+        type: boolean
+        default: false
+      folder:
+        description: '비울 폴더 (inbox, inbox_1, inbox_2 … 만 가능)'
+        type: string
+        default: 'inbox_1'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fix-exams   # 가져오기 워크플로와 같은 이름이라 동시에 돌지 않고 차례로 돌아요
+  cancel-in-progress: false
+
+jobs:
+  clear:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 폴더 비우기
+        env:
+          FOLDER: ${{ inputs.folder }}
+          APPLY: ${{ inputs.apply }}
+        run: node scripts/clear-inbox.mjs
+      - name: 변경 사항 올리기
+        if: ${{ inputs.apply }}
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: ${{ inputs.folder }} 비우기"
+            git push
+          else
+            echo "바뀐 내용이 없어요."
+          fi
