@@ -31,9 +31,16 @@ const pv = r => { const p = get(r); return p ? { ...p, points: ptOf(r) || null }
 const sumPts = refs => refs.reduce((s, r) => s + ptOf(r), 0);
 const P = i => pv(S.refs[i]);
 
+// 배점이 points 칸이 아니라 본문 끝의 "[3점]"으로 들어 있는 문항(예전에 올린 것)도 읽어요: 배점으로 옮기고 본문에서는 빼서 두 번 보이지 않게 해요
+const PT = /[ \t]*\[\s*(\d{1,3})\s*점\s*\]/;
+export const normPts = p => {
+  const m = PT.exec(p.body || ''); if (!m) return p;
+  const v = Math.round(+m[1]), has = Number.isInteger(p.points) && p.points > 0;
+  return { ...p, body: p.body.replace(PT, '').trim(), points: has ? p.points : v >= 1 ? v : null };
+};
 async function load() {
   const [l, x, s] = await Promise.all([api('/api/library').catch(() => ({})), api('/api/exam/list').catch(() => ({})), api('/api/sets').catch(() => ({}))]);
-  L = l.items || []; X = x.items || []; sets = s.sets || [];
+  L = (l.items || []).map(normPts); X = (x.items || []).map(normPts); sets = s.sets || [];
   D.l = new Map(L.map(p => [p.id, p])); D.x = new Map(X.map(p => [p.id, p]));
 }
 async function fetchAns(refs) { // → Map('l:id' | 'x:id' → { answer, solution })
