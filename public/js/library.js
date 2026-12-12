@@ -4,9 +4,10 @@ import { qHTML } from './paper.js';
 import { openLibExam } from './lib-exam.js';
 import { buildHwpx } from './hwpx.js';
 import { ic, icons } from './icons.js';
+import { codeMatches, normCode } from './examcode.js';
 const PAGE = 20, kOfSet = p => p.subject + '|' + p.unit;
 const readMarks = key => { try { return new Set(JSON.parse(localStorage.getItem(key) || '[]')); } catch { return new Set(); } };
-const SORT = { recent: (a, b) => b.t - a.t, year: (a, b) => b.year - a.year || b.t - a.t, diff: (a, b) => DIFFS.indexOf(a.difficulty) - DIFFS.indexOf(b.difficulty), rand: (a, b) => a.r - b.r, num: (a, b) => (a.number || 0) - (b.number || 0) || b.t - a.t };
+const SORT = { recent: (a, b) => b.t - a.t, year: (a, b) => b.year - a.year || b.t - a.t, diff: (a, b) => DIFFS.indexOf(a.difficulty) - DIFFS.indexOf(b.difficulty), rand: (a, b) => a.r - b.r, num: (a, b) => (a.seq ?? a.number ?? 0) - (b.seq ?? b.number ?? 0) || b.t - a.t };
 const order = k => { const [s, u] = k.split('|'); const si = SUBJECTS.indexOf(s); return (si < 0 ? SUBJECTS.length : si) * 100 + Math.max(0, UNIT_LABELS.indexOf(`${s} · ${u}`)); };
 
 // o: { exam: 평가원·교육청 모드(시험 이름별 카드), api: '/api/exam', title, admin: 관리자 도구 보이기, onUpload }
@@ -16,7 +17,7 @@ export function mountLibrary(root, o = {}) {
   let items = [], list = [], page = 1, idx = -1, onlyMarks = false, onlyErr = false, subj = '', set = ''; const marks = readMarks(MARK), answers = new Map();
   root.innerHTML = `<div class="lib">
     <div class="ub-top"><h1 class="lib-h">${esc(o.title || '자료실')}</h1>
-      <label class="search">${ic('search')}<input data-l="q" placeholder="문항 검색 (본문·출처·단원)" aria-label="검색"></label>
+      <label class="search">${ic('search')}<input data-l="q" placeholder="${X ? '문항 검색 (코드 예: 271107 · 271124-확 · 본문 · 출처)' : '문항 검색 (본문·출처·단원)'}" aria-label="검색"></label>
       <span class="sp"></span>
       ${o.admin ? `<button type="button" class="primary" data-l="up">${ic('upload')}업로드 (관리자)</button><button type="button" class="ghost" data-l="scan" title="저장된 수식을 모두 검사하고 ₩·BOX 같은 것은 자동으로 고쳐요">${ic('scan-search')}수식 검사·자동 고치기</button><button type="button" class="ghost" data-l="errs" aria-pressed="false" title="오류 001 = LaTeX 수식 오류 (빨간 글자)">${ic('triangle-alert')}오류 001 <b data-l="ec"></b></button><button type="button" class="ghost" data-l="errs2" aria-pressed="false" title="오류 002 = 수식 표기 잔재 (left(가right)·of 처럼 오류 없이 모양이 틀린 것)">${ic('triangle-alert')}오류 002 <b data-l="ec2"></b></button>` : ''}
       <button type="button" class="ghost" data-l="marks" aria-pressed="false">${ic('bookmark')}저장한 문제</button>
@@ -78,7 +79,7 @@ export function mountLibrary(root, o = {}) {
       admPv();
     }
   };
-  const tags = p => `<span class="tag subj">${esc(p.subject)}<small>${gradeOf(p.subject)}</small></span>${p.unit ? `<span class="tag unit">${esc(p.unit)}</span>` : ''}${p.topic ? `<span class="tag">${esc(p.topic)}</span>` : ''}
+  const tags = p => `${p.code ? `<span class="tag code" title="문항 코드">${esc(p.code)}</span>` : ''}<span class="tag subj">${esc(p.subject)}<small>${gradeOf(p.subject)}</small></span>${p.unit ? `<span class="tag unit">${esc(p.unit)}</span>` : ''}${p.topic ? `<span class="tag">${esc(p.topic)}</span>` : ''}
     <span class="tag d-${esc(p.difficulty)}">${ic('flame')}${esc(p.difficulty)}</span><span class="tag">${ic('calendar')}${p.year}</span>${p.source ? `<span class="src">${esc(p.source)}</span>` : ''}${o.admin ? (p.err || []).map(c => `<span class="tag warn" title="${esc(ERR_NAMES[c] || '')}">${ic('triangle-alert')}오류 ${esc(c)}</span>`).join('') : ''}`;
   const saveMarks = () => { try { localStorage.setItem(MARK, JSON.stringify([...marks])); } catch {} };
   const mc = () => { l('mc').textContent = marks.size || ''; };
@@ -89,7 +90,7 @@ export function mountLibrary(root, o = {}) {
   function filtered() {
     const q = l('q').value.trim().toLowerCase(), df = l('diff').value, y = l('year').value, tp = l('topic').value;
     return base().filter(p => (!set || kOf(p) === set) && (!df || p.difficulty === df) && (!y || String(p.year) === y) && (!tp || p.topic === tp) &&
-      (!q || [p.body, p.source, p.unit, p.topic, p.subject].join(' ').toLowerCase().includes(q))).sort(SORT[l('sort').value] || SORT.recent);
+      (!q || [p.body, p.source, p.unit, p.topic, p.subject, p.code].join(' ').toLowerCase().includes(q) || (X && normCode(q).length >= 3 && codeMatches(p.code, q)))).sort(SORT[l('sort').value] || SORT.recent);
   }
   function home() {
     const g = new Map(); base().forEach(p => { const k = kOf(p); if (!g.has(k)) g.set(k, []); g.get(k).push(p); });

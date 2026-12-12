@@ -5,6 +5,7 @@ import * as store from './store.js';
 import { guessTopic } from './topic.js';
 import { readHwpx } from './hwpx-read.js';
 import { readHml } from './hml-read.js';
+import { codeFor, subjectOfTrack } from './examcode.js';
 let cards = [], cb = {}, busy = false, existing = new Set(), srcs = [], crop = null, cdlg = null, target = 'mine'; // target: 'mine' = 내 문항, 'exam' = 평가원·교육청(관리자)
 const norm = s => String(s || '').replace(/[\s$]/g, '');
 const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
@@ -246,9 +247,9 @@ async function fromHwpx(f, tag) {
 async function fromHml(f, tag) {
   log(`${tag} 한글(HML) 문서를 읽는 중이에요…`);
   const { title, items } = await readHml(f), year = +/(\d{4})\s*년/.exec(title)?.[1] || null, fresh = [];
-  for (const r of items) {
-    const dup = existing.has(norm(r.body)) || cards.some(c => norm(c.p.body) === norm(r.body));
-    const c = { want: !dup, dup, p: { subject: '', unit: '', topic: '', difficulty: '', year, source: title, number: r.number, body: r.body, box: r.box, choices: r.choices, points: r.points, image: r.image, answer: r.answer, solution: r.solution } };
+  for (const [i, r] of items.entries()) {
+    const dup = existing.has(norm(r.body)) || cards.some(c => norm(c.p.body) === norm(r.body)), k = codeFor(title, i, items.length); // 문항 코드(271107, 271124-확 …)는 제목과 순서로 정해요
+    const c = { want: !dup, dup, p: { subject: subjectOfTrack(k.track), unit: '', topic: '', difficulty: '', year, source: title, number: k.number, seq: k.seq, track: k.track, code: k.code, body: r.body, box: r.box, choices: r.choices, points: r.points, image: r.image, answer: r.answer, solution: r.solution } };
     cards.push(c); fresh.push(c);
   }
   const chk = items.filter(r => r.flags.length).map(r => `${r.number}번(${r.flags.join(', ')})`);

@@ -1,0 +1,2 @@
+/* 문항 코드 태그 (library.css 끝에 붙여 넣으세요) */
+.tag.code{font-variant-numeric:tabular-nums;font-weight:700;letter-spacing:.02em;color:var(--accent);border-color:var(--accent)}
