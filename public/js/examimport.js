@@ -2,7 +2,7 @@
 //  · 검색어는 2자 이상. 단, 선택과목·문이과 약자(미·확·기·문·이)는 1자도 돼요.
 //  · 예) 271124-미 · 271124 미 · 1101 · 27-11 · 확
 //   openExamImport({ onImport: async items => ({ added, skipped }) })
-import { esc, toast } from './util.js';
+import { esc, toast, api } from './util.js';
 import { ic, icons } from './icons.js';
 import { qHTML } from './paper.js';
 import { fillCodes, normCode, codeMatches } from './examcode.js';
@@ -22,10 +22,9 @@ const validQuery = s => { const n = normCode(s); return n.length >= 2 || SHORT.h
 
 async function load() {
   if (all) return all;
-  const r = await fetch('/api/exam'); if (!r.ok) throw new Error('기출 문항을 불러오지 못했어요');
-  const d = await r.json();
-  all = Array.isArray(d) ? d : d.items || d.problems || d.list || [];
-  fillCodes(all.filter(p => !p.code)); // 코드가 비어 있는 문항은 제목·번호로 채워요
+  const d = await api('/api/exam/list'); // 열람용 목록 (정답·풀이는 가져올 때 /export로 받아요)
+  all = Array.isArray(d.items) ? d.items : [];
+  fillCodes(all.filter(p => !p.code)); // 서버에 코드가 없는 문항만 제목·번호로 채워요
   return all;
 }
 function foot() { q('n').textContent = sel.size; q('ok').disabled = !sel.size; }
@@ -62,7 +61,9 @@ function build() {
   q('ok').onclick = async () => {
     const b = q('ok'); b.disabled = true;
     try {
-      const r = await h.onImport?.([...sel.values()]);
+      const ids = [...sel.keys()], got = [];
+      for (let i = 0; i < ids.length; i += 100) got.push(...(await api('/api/exam/export', { method: 'POST', body: { ids: ids.slice(i, i + 100) } })).items); // 정답·풀이 포함
+      const r = await h.onImport?.(got);
       toast(r ? `${r.added}문항을 가져왔어요${r.skipped ? ` (이미 있는 ${r.skipped}문항은 건너뜀)` : ''}` : '가져왔어요');
       sel.clear(); dlg.close();
     } catch (e) { toast(e.message || '가져오지 못했어요', 'err'); foot(); }
