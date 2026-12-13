@@ -6,6 +6,7 @@ import { initDrag } from './drag.js';
 import { initEdit, openEditor } from './edit.js';
 import { initUpload, openUpload } from './upload.js';
 import { openNew } from './newq.js';
+import { openExamImport } from './examimport.js';
 import { mountLibrary } from './library.js';
 import { buildHwpx } from './hwpx.js';
 import { openExam } from './exam.js';
@@ -89,7 +90,7 @@ async function main() {
 
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => tab(t.dataset.tab));
   // "새 문항"은 바로 입력창을 열지 않고 먼저 고르게 해요: 기출 문항 가져오기 / 직접 문항 가져오기
-  const goNew = () => openNew({ onExam: () => { tab('exam'); toast('가져올 기출 문항을 열고 “내 문항으로” 버튼을 누르세요', 'info'); }, onDirect: () => openUpload() });
+  const goNew = () => openNew({ onExam: () => openExamImport({ onImport: importExam }), onDirect: () => openUpload() });
   $('#btnNew').onclick = goNew; $('#btnUpload').onclick = () => openUpload();
   $('#xExport').onclick = exportHwpx; $('#xExam').onclick = () => openExam(getSelected());
   $('#btnTopic').onclick = async () => {
