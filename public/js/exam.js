@@ -55,8 +55,8 @@ function paint() {
 function preview() {
   const o = opt(), body = list.map((p, i) => `<section class="q">${o.src && p.source ? `<div style="font-size:11px;color:#555;margin-bottom:2px">${esc(p.source)}</div>` : ''}<b class="n">${i + 1}.</b> ${probHTML(p, { pts: o.pts })}</section>`).join('');
   const key = o.key ? `<h2 class="k">정답 및 풀이</h2>` + list.map((p, i) => `<p><b>${i + 1}.</b> ${esc(p.answer)}</p>`).join('') : '';
-  const html = `<!doctype html><meta charset="utf-8"><title>${esc(o.title)}</title><link rel="stylesheet" href="${KATEX}">
-<style>@page{size:A4;margin:14mm}body{font:13.5px/1.85 "Batang","Noto Serif KR",serif;color:#000}${PCSS}
+  const html = `<!doctype html><meta charset="utf-8"><title>${esc(o.title)}</title><link rel="stylesheet" href="${KATEX}"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;700&display=swap">
+<style>@page{size:A4;margin:14mm}body{font:13.5px/1.85 "Noto Serif KR","Batang",serif;text-rendering:geometricPrecision;color:#000}${PCSS}
 h1{text-align:center;margin:0;font-size:22px}.s{text-align:center;margin:4px 0 12px}hr{border:0;border-top:2px solid #000;margin:8px 0 14px}
 .cols{${o.two ? 'column-count:2;column-gap:12mm;column-rule:1px solid #000' : ''}}.q{break-inside:avoid;margin-bottom:${o.two ? '58mm' : '24mm'}}.n{font-size:15px}
 .k{break-before:page}</style><body onload="setTimeout(print,700)"><h1>${esc(o.title)}</h1><div class="s">${esc(o.sub)}</div><hr><div class="cols">${body}</div>${key}`;

@@ -7,7 +7,7 @@
 
 /* 시험지 본문: 신명 중명조 10.91pt */
 .pp-sheet,.pp-page,.pp-measure{
-  font-family:"신명 중명조","ShinMyeongjo","HY신명조","한양 신명조","Batang","Noto Serif KR",serif;
+  font-family:"신명 중명조","ShinMyeongjo","HY신명조","한양 신명조","Noto Serif KR","Batang",serif;
   font-size:10.91pt;font-weight:400;line-height:1.85;color:#000;
 }
 .pp-measure{position:absolute;left:-9999px;top:0;width:85mm}.pp-blk{break-inside:avoid}
@@ -16,7 +16,7 @@
 dialog.view .dv-body.pp-sheet{padding:18px 22px;border:1px solid #dfe2f4;border-radius:12px;font-size:10.91pt;line-height:1.85;background:#fff;color:#000}
 
 /* 문항 번호: 기존 스타일 유지 (본문 글꼴 변수, 굵게, 1em) */
-:root{--pp-font:"HFT-ShinMyeongjo","신명 중명조","HY신명조","한양신명조","Batang","바탕","Noto Serif KR",serif}
+:root{--pp-font:"HFT-ShinMyeongjo","신명 중명조","HY신명조","한양신명조","Noto Serif KR","Batang","바탕",serif}
 .pp-n{font:700 1em var(--pp-font);flex:none}
 .pp-row{display:flex;gap:6px}.pp-n{flex:none}.pp-t{flex:1}.pp-p{font-weight:400}
 .pp-lab{display:inline-block;border:1.5px solid #000;padding:1px 16px;margin:0 0 12px;font:400 10.91pt/1.7 "신명 중명조","HY신명조","Batang",serif;letter-spacing:.2em}
@@ -73,3 +73,9 @@ dialog.view .foot button{flex:none}
 .pp-tb{border-collapse:collapse;margin:8px auto;max-width:100%;font-size:.95em}
 .pp-tb td{border:1px solid #000;padding:2px 9px;text-align:center;line-height:1.7}
 .pp-tx{margin:2px 0}
+
+/* 브라우저를 축소(Ctrl −)했을 때 글자·수식이 깨져 보이는 문제 완화:
+   글자를 정수 픽셀 격자에 억지로 맞추지 않고(geometricPrecision), KaTeX의 가는 선(분수선·루트선)이 1px 아래로 사라지지 않게 해요 */
+.pp-sheet,.pp-page,.pp-measure,.pf-paper,.sv-paper,.cbox,.chs{text-rendering:geometricPrecision;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+.pp-sheet .katex,.pp-page .katex,.pp-measure .katex,.pf-paper .katex,.sv-paper .katex{text-rendering:geometricPrecision}
+.katex .frac-line,.katex .overline-line,.katex .underline-line,.katex .sqrt-line,.katex .hline{border-bottom-width:max(.04em,1px)!important}

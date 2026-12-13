@@ -37,7 +37,11 @@ function side() {
     <button type="button" class="icon-btn ghost sm danger" data-a="x" aria-label="빼기">${ic('x')}</button></li>`).join('') || '<li class="lbl">문항이 없어요</li>';
   const s = list.reduce((a, p) => a + (p.points || 0), 0); q('sum').textContent = `${list.length}문항 · 총 ${s}점`; q('print').disabled = !list.length; icons();
 }
-function fit() { const v = q('view'), z = Math.min(1, (v.clientWidth - 32) / (210 * MM)); q('pages').style.zoom = z; }
+function fit() { // zoom 대신 transform: scale — 줄바꿈이 100%일 때와 똑같이 유지되고 글자가 매끈하게 줄어요
+  const v = q('view'), p = q('pages'), z = Math.min(1, (v.clientWidth - 32) / (210 * MM));
+  Object.assign(p.style, { zoom: '', width: 210 * MM + 'px', margin: '0 auto', transformOrigin: 'top center', transform: z < 1 ? `scale(${z})` : '' });
+  p.style.marginBottom = z < 1 ? -(p.offsetHeight * (1 - z)) + 'px' : '';
+}
 async function draw() {
   const my = ++seq; q('pages').classList.add('busy');
   const h = list.length ? await paginate(list, opt()) : '<p class="lbl">문항이 없어요</p>';
@@ -46,7 +50,7 @@ async function draw() {
 function print() {
   const o = opt(), css = new URL('css/library.css', location.href).href;
   const w = open('', '_blank'); if (!w) return toast('팝업이 막혀 있어요. 이 사이트의 팝업을 허용해 주세요', 'err');
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(o.title)}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"><link rel="stylesheet" href="${css}">
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(o.title)}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;700&display=swap"><link rel="stylesheet" href="${css}">
 <style>@page{size:A4;margin:0}body{margin:0;background:#fff}.pp-page{margin:0!important;box-shadow:none!important;break-after:page}</style><body class="pp-print">${html}<script>onload=()=>setTimeout(print,800)<\/script>`);
   w.document.close();
 }
