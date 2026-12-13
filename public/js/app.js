@@ -5,6 +5,7 @@ import { openCurriculum } from './curriculum.js';
 import { initDrag } from './drag.js';
 import { initEdit, openEditor } from './edit.js';
 import { initUpload, openUpload } from './upload.js';
+import { openNew } from './newq.js';
 import { mountLibrary } from './library.js';
 import { buildHwpx } from './hwpx.js';
 import { openExam } from './exam.js';
@@ -87,7 +88,9 @@ async function main() {
   store.onStatus(chip); store.onSynced(reload);
 
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => tab(t.dataset.tab));
-  $('#btnNew').onclick = () => openEditor(null); $('#btnUpload').onclick = openUpload;
+  // "새 문항"은 바로 입력창을 열지 않고 먼저 고르게 해요: 기출 문항 가져오기 / 직접 문항 가져오기
+  const goNew = () => openNew({ onExam: () => { tab('exam'); toast('가져올 기출 문항을 열고 “내 문항으로” 버튼을 누르세요', 'info'); }, onDirect: () => openUpload() });
+  $('#btnNew').onclick = goNew; $('#btnUpload').onclick = () => openUpload();
   $('#xExport').onclick = exportHwpx; $('#xExam').onclick = () => openExam(getSelected());
   $('#btnTopic').onclick = async () => {
     const todo = (await store.list()).filter(p => p.subject && p.unit && !p.topic).map(p => ({ ...p, topic: guessTopic(p.subject, p.unit, p.body + ' ' + (p.box || '')) })).filter(p => p.topic);
@@ -111,7 +114,7 @@ async function main() {
 
   document.addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open], .sv:not([hidden])') || e.target.matches('input,textarea,select')) return;
-    if (e.key === 'n') { e.preventDefault(); openEditor(null); } else if (e.key === 'u') { e.preventDefault(); openUpload(); }
+    if (e.key === 'n') { e.preventDefault(); goNew(); } else if (e.key === 'u') { e.preventDefault(); openUpload(); }
     else if (e.key === '/') { e.preventDefault(); tab('mine'); $('#fQ').focus(); }
   });
   await store.init(me?.sub); await applyCur(); refreshFilters(); await refresh(); store.start(); tab(['lib', 'exam', 'stat', 'solve'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mine'); icons();
