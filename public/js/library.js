@@ -187,7 +187,7 @@ export function mountLibrary(root, o = {}) {
   d('prev').onclick = () => openAt(idx - 1); d('next').onclick = () => openAt(idx + 1);
   d('hw').onclick = async () => {
     const p = list[idx], b = d('hw'); b.disabled = true;
-    try { dl(await buildHwpx([p], '문제지', { pics: !!p.image }), `unvul-bank_문항_${today()}.hwpx`); toast('한글 파일을 내려받았어요'); } catch (e) { toast(e.message, 'err'); }
+    try { dl(await buildHwpx([p], '문제지', { pics: !!p.image, start: p.number }) /* 원래 문항 번호로 내보내요 (예전엔 늘 1번) */, `unvul-bank_문항_${today()}.hwpx`); toast('한글 파일을 내려받았어요'); } catch (e) { toast(e.message, 'err'); }
     b.disabled = false;
   };
   if (o.onImport) {

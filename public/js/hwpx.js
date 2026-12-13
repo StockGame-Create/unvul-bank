@@ -72,8 +72,11 @@ const BODY_W = PW - ML * 2, COL_GAP = 2268;                  // 본문 폭, 2단
 let TW = BODY_W;                                             // 현재 단의 폭 (표·그림 크기 계산용)
 const CP = +/<hh:paraProperties itemCnt="(\d+)"/.exec(T.HEADER)[1], NP = CP + 1; // 새로 추가할 문단 모양: CP = 가운데 정렬, NP = 문단 번호("1." 모양)
 const BF_NONE = 2, BF_LINE = 3;                              // 테두리 없음(뼈대에 있음) / 실선(아래에서 추가)
-function header() {
+function header(start = 1) {
+  // 문제 번호는 한글의 자동 문단 번호라 늘 1부터 시작해요. 평가원·교육청 문항처럼 원래 번호를 지켜야 하면 시작 번호를 바꿔 줘요(문항이 이어지면 다음 문항은 +1).
+  const n = Math.min(9999, Math.max(1, Math.floor(+start) || 1));
   let h = T.HEADER.replaceAll('함초롬바탕', FONT)
+    .replace('<hh:numbering id="1" start="0"><hh:paraHead start="1" level="1"', () => `<hh:numbering id="1" start="0"><hh:paraHead start="${n}" level="1"`)
     .replace(/<hh:charPr id="0"[\s\S]*?<\/hh:charPr>/, m => m.replace('height="1000"', 'height="1150"') // 11.5pt · 장평 95% · 자간 -5%
       .replace(/<hh:ratio [^>]*\/>/, '<hh:ratio hangul="95" latin="95" hanja="95" japanese="95" other="95" symbol="95" user="95"/>')
       .replace(/<hh:spacing [^>]*\/>/, '<hh:spacing hangul="-5" latin="-5" hanja="-5" japanese="-5" other="-5" symbol="-5" user="-5"/>'));
@@ -230,7 +233,7 @@ export async function buildHwpx(problems, title = '문제지', opts = {}) {
   const items = [...pics.values()].map(b => `<opf:item id="${b.id}" href="BinData/${b.id}.jpg" media-type="image/jpg" isEmbeded="1"/>`).join('');
   put('Contents/content.hpf', T.HPF.replaceAll('{{TITLE}}', esc(title)).replaceAll('{{ISO}}', iso).replace('</opf:manifest>', items + '</opf:manifest>'));
   pics.forEach(b => put(`BinData/${b.id}.jpg`, b.b64, { base64: true }));
-  put('Contents/header.xml', header());
+  put('Contents/header.xml', header(opts.start));
   put('Contents/section0.xml', section);
   return zip.generateAsync({ type: 'blob', mimeType: 'application/hwp+zip', compression: 'DEFLATE' });
 }

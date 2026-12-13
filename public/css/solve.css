@@ -76,3 +76,7 @@ dialog.mk{width:min(680px,96vw)}.mk-res{display:grid;gap:4px;margin:6px 0}.mk-ad
 .mk-pt{width:72px;padding:4px 8px;text-align:center}
 .sv-dlg label.inl{flex-direction:row;align-items:center;gap:6px;margin:0}.sv-dlg label.inl input{width:90px}
 .mk-list .t{min-width:0}
+
+/* 선택과목(확·미·기) / 문·이과 고르기 — 시험을 시작하기 전에 꼭 골라야 해요 */
+.sv-pick{border:0;margin:12px 0;padding:0;display:grid;gap:8px;min-width:0}
+.sv-pick legend{padding:0;margin-bottom:6px;font-weight:700}.sv-pick legend b{margin-left:6px;font-size:12px;color:var(--danger)}

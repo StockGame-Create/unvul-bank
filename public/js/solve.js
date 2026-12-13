@@ -3,6 +3,7 @@
 import { esc, math, api, toast } from './util.js';
 import { qHTML } from './paper.js';
 import { ic, icons } from './icons.js';
+import { ELEC } from './examcode.js';
 
 const CIRC = ['①', '②', '③', '④', '⑤'], HK = 'ub_solve_hist', CK = 'ub_solve_cur';
 const rd = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -56,9 +57,20 @@ const totalPts = ps => ps.reduce((s, p) => s + (p.points || 0), 0);
 const defMin = n => (n >= 28 ? 100 : Math.max(5, Math.ceil(n * 3.5 / 5) * 5)); // 수능 30문항 = 100분
 
 // ── 목록(홈)
+// 시험 이름에서 가형·나형·이과·문과 표시를 빼서, 문·이과 시험이 따로 올라와 있어도 하나의 시험으로 묶어요
+const baseTitle = src => { const t = String(src || '출처 없음'); return t.replace(/[\s_\-·]*(가\s*형|나\s*형|이과|문과)/g, '').replace(/\s{2,}/g, ' ').trim() || t; };
+const seqOf = p => p.seq ?? p.number ?? 0, TNAME = { ...Object.fromEntries(ELEC), 문: '문과', 이: '이과' };
+// 선택과목(확·미·기)이 둘 이상 있으면 그중 하나를 꼭 골라야 해요. 선택과목은 없는데 문·이과 구분이 있으면 문·이과를 골라야 해요.
+// 둘 다 없으면(2028 수능 개정처럼) null → 고를 게 없고 모든 문항을 풀어요. 고른 뒤 문항 = 공통 문항 + 고른 쪽 문항.
+function trackSel(a) {
+  const has = new Set(a.map(p => p.track).filter(Boolean)), pick = ord => ord.filter(t => has.has(t)), e = pick(['확', '미', '기']), m = pick(['문', '이']);
+  const opts = e.length >= 2 ? e : m.length >= 2 ? m : null; if (!opts) return null;
+  const common = a.filter(p => !opts.includes(p.track));
+  return { kind: e.length >= 2 ? 'elec' : 'mun', opts: opts.map(v => { const items = [...common, ...a.filter(p => p.track === v)].sort((u, w) => seqOf(u) - seqOf(w)); return { v, label: TNAME[v], a: items, n: items.length, pts: totalPts(items) }; }) };
+}
 const examGroups = () => {
-  const g = new Map(); X.forEach(p => { const k = p.source || '출처 없음'; if (!g.has(k)) g.set(k, []); g.get(k).push(p); });
-  return [...g].map(([k, a]) => ({ k, a: a.sort((u, v) => (u.number || 0) - (v.number || 0)), year: Math.max(...a.map(p => p.year)) })).sort((u, v) => v.year - u.year || u.k.localeCompare(v.k));
+  const g = new Map(); X.forEach(p => { const k = baseTitle(p.source); if (!g.has(k)) g.set(k, []); g.get(k).push(p); });
+  return [...g].map(([k, a]) => { a.sort((u, v) => seqOf(u) - seqOf(v)); return { k, a, year: Math.max(...a.map(p => p.year)), sel: trackSel(a) }; }).sort((u, v) => v.year - u.year || u.k.localeCompare(v.k));
 };
 const unitGroups = () => {
   const g = new Map(); L.forEach(p => { const k = p.subject + '|' + (p.unit || ''); if (!g.has(k)) g.set(k, []); g.get(k).push(p); });
@@ -71,7 +83,8 @@ function paintHome() {
   const b = root.querySelector('[data-h=body]'), tabs = [['exam', '기출 시험', 'landmark'], ['sets', '시험지', 'files'], ['unit', '단원 연습', 'shapes'], ['hist', '내 기록', 'history']];
   root.querySelector('[data-h=tabs]').innerHTML = tabs.map(([k, t, i]) => `<button type="button" class="chip-b ${view === k ? 'on' : ''}" data-v="${k}">${ic(i)}${t}</button>`).join('');
   if (view === 'exam') {
-    cur = examGroups().map(g => ({ title: g.k, refs: g.a.map(p => ({ k: 'x', id: p.id })), minutes: defMin(g.a.length), mode: 'exam', pts: totalPts(g.a), n: g.a.length, a: g.a, tag: g.year + '년' }));
+    cur = examGroups().map(g => { const o = g.sel?.opts[0], a = o ? o.a : g.a; // 선택과목이 있으면 카드에는 공통 + 선택 하나 기준의 문항 수·배점을 보여요
+      return { title: g.k, refs: g.a.map(p => ({ k: 'x', id: p.id })), sel: g.sel, minutes: defMin(a.length), mode: 'exam', pts: totalPts(a), n: a.length, a, tag: g.year + '년' + (g.sel ? ' · 선택 ' + g.sel.opts.map(x => x.label).join(' / ') : '') }; });
     b.innerHTML = cur.length ? `<div class="ub-sets">${cur.map((c, i) => `<button type="button" class="ub-set" data-i="${i}"><span class="ub-set-s">${c.tag}</span><b class="ub-set-u">${esc(c.title)}</b>
       <span class="ub-set-n">${c.n}<small>문항${c.pts ? ` · ${c.pts}점` : ''}</small></span>${distBar(c.a)}<span class="ub-set-t">${ic('timer')} ${c.minutes}분 권장</span></button>`).join('')}</div>`
       : `<div class="empty">${ic('landmark')}<b>아직 기출 시험이 없어요</b><span>관리자가 평가원·교육청 문항을 올리면 여기에 나타나요.</span></div>`;
@@ -112,18 +125,24 @@ function home() {
 // ── 시작 설정
 function setup(c) {
   if (!c.n) return toast('풀 수 있는 문항이 없어요', 'info');
-  const un = c.mode === 'practice';
-  dlg.innerHTML = `<h2>${esc(c.title)}</h2><p class="lbl">${c.n}문항${c.pts ? ` · 총 ${c.pts}점` : ''}</p>
+  const un = c.mode === 'practice', sel = c.sel, sumOf = o => `${o.n}문항${o.pts ? ` · 총 ${o.pts}점` : ''}`;
+  const pickHTML = sel ? `<fieldset class="sv-pick"><legend>${sel.kind === 'elec' ? '선택과목' : '문·이과'} <b>필수</b></legend>${sel.opts.map(o => `<label class="sv-radio"><input type="radio" name="t" value="${esc(o.v)}"><span><b>${esc(o.label)}</b><small>공통 + ${esc(o.label)} · ${sumOf(o)}</small></span></label>`).join('')}</fieldset>` : '';
+  dlg.innerHTML = `<h2>${esc(c.title)}</h2><p class="lbl" data-s="sum">${sel ? (sel.kind === 'elec' ? '선택과목' : '문·이과') + '을 고르면 문항 수와 배점이 나와요' : `${c.n}문항${c.pts ? ` · 총 ${c.pts}점` : ''}`}</p>${pickHTML}
     <div class="sv-opt"><label class="sv-radio"><input type="radio" name="m" value="exam" ${un ? '' : 'checked'}><span><b>시험 모드</b><small>제출하기 전에는 정답을 볼 수 없어요. 시간이 끝나면 자동으로 제출돼요.</small></span></label>
       <label class="sv-radio"><input type="radio" name="m" value="practice" ${un ? 'checked' : ''}><span><b>연습 모드</b><small>문항마다 “정답 확인”으로 정답과 풀이를 바로 볼 수 있어요.</small></span></label></div>
     ${c.pick ? `<label>문항 수 <small>무작위로 뽑아요</small><input type="number" data-s="count" min="1" max="${c.n}" value="${Math.min(c.pick, c.n)}"></label>` : ''}
     <div class="sv-time"><label>제한 시간(분)<input type="number" data-s="min" min="1" max="300" value="${c.minutes || 60}"></label><label class="agree"><input type="checkbox" data-s="nolimit" ${c.minutes ? '' : 'checked'}> 시간 제한 없음</label></div>
-    <div class="foot"><button type="button" class="ghost" data-s="close">닫기</button><span class="sp"></span><button type="button" class="primary" data-s="go">${ic('play')}시작하기</button></div>`;
+    <div class="foot"><button type="button" class="ghost" data-s="close">닫기</button><span class="sp"></span><button type="button" class="primary" data-s="go" ${sel ? 'disabled' : ''}>${ic('play')}시작하기</button></div>`;
   const q = k => dlg.querySelector(`[data-s=${k}]`);
   q('close').onclick = () => dlg.close();
+  const chosen = () => sel?.opts.find(o => o.v === dlg.querySelector('[name=t]:checked')?.value) || null;
+  dlg.querySelectorAll('[name=t]').forEach(r => r.onchange = () => { // 고르면 그 선택의 문항 수·배점·권장 시간으로 바뀌고 시작할 수 있어요
+    const o = chosen(); if (!o) return; q('sum').textContent = sumOf(o); q('go').disabled = false; if (!q('nolimit').checked) q('min').value = defMin(o.n);
+  });
   q('go').onclick = () => {
-    const n = c.pick ? Math.max(1, Math.min(c.n, +q('count').value || c.pick)) : c.n, refs = c.pick ? shuffle(c.refs).slice(0, n) : c.refs;
-    dlg.close(); begin({ title: c.title, refs }, { mode: dlg.querySelector('[name=m]:checked').value, minutes: q('nolimit').checked ? 0 : Math.max(1, +q('min').value || 60) });
+    const o = chosen(); if (sel && !o) return toast(`${sel.kind === 'elec' ? '선택과목' : '문·이과'}을 먼저 골라 주세요`, 'info');
+    const base = o ? o.a.map(p => ({ k: 'x', id: p.id })) : c.refs, n = c.pick ? Math.max(1, Math.min(c.n, +q('count').value || c.pick)) : base.length, refs = c.pick ? shuffle(base).slice(0, n) : base;
+    dlg.close(); begin({ title: o ? `${c.title} · ${o.label}` : c.title, refs }, { mode: dlg.querySelector('[name=m]:checked').value, minutes: q('nolimit').checked ? 0 : Math.max(1, +q('min').value || 60) });
   };
   icons(); dlg.showModal();
 }

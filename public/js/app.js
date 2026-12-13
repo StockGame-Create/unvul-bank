@@ -66,7 +66,7 @@ async function exportHwpx() {
   const sel = getSelected(); if (!sel.length) return;
   const b = $('#xExport'); b.disabled = true;
   try {
-    const d = today(); dl(await buildHwpx(sel, '', { cols: HW.cols, src: HW.src, pts: HW.pts, per: HW.per }), `unvul-bank_문제지_${d}.hwpx`);
+    const d = today(); dl(await buildHwpx(sel, '', { cols: HW.cols, src: HW.src, pts: HW.pts, per: HW.per, start: sel.length === 1 && sel[0].fromExam ? sel[0].number : 1 }), `unvul-bank_문제지_${d}.hwpx`); // 기출에서 가져온 문항 하나만 내보내면 원래 번호를 지켜요
     if ($('#xKey').checked) { await new Promise(r => setTimeout(r, 500)); dl(await buildHwpx(sel.map(p => ({ body: `정답 ${p.answer}${p.solution ? '\n' + p.solution : ''}` })), '', { cols: HW.cols }), `unvul-bank_해설지_${d}.hwpx`); }
     toast('한글 파일을 내려받았어요');
   } catch (e) { alert('한글 파일을 만들지 못했어요: ' + e.message); }
